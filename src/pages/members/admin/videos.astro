@@ -1,0 +1,61 @@
+---
+export const prerender = false;
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import MembersAdminHeader from '../../../components/MembersAdminHeader.astro';
+import '../../../styles/global.css';
+import { getVideos } from '../../../lib/membersStore';
+import { formatDay } from '../../../lib/memberFields';
+
+const videos = (await getVideos()).slice()
+  .sort((a, b) => (b.date ?? b.uploadDate ?? '').localeCompare(a.date ?? a.uploadDate ?? ''));
+---
+
+<BaseLayout title="Manage Videos - Humanists of Greater Portland">
+  <MembersAdminHeader title="Videos" current="videos"
+    intro="The members-only library. Add a recording by pasting its Vimeo or YouTube link, including private Vimeo links. Public recordings on program pages are managed in Tina as before." />
+
+  <section class="py-10 bg-white">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col sm:flex-row sm:items-center gap-4 justify-between mb-6">
+        <input id="video-search" type="search" placeholder={`Search ${videos.length} videos…`}
+          class="w-full sm:w-96 border border-neutral-300 rounded-lg px-4 py-2.5" />
+        <a href="/members/admin/video" class="inline-flex items-center justify-center gap-2 bg-[var(--hgp-primary)] text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-[var(--hgp-mid)]">
+          + Add video
+        </a>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead>
+            <tr class="border-b-2 border-neutral-200 text-xs text-neutral-500 uppercase tracking-wide">
+              <th class="py-3 pr-4">Recorded</th>
+              <th class="py-3 pr-4">Title</th>
+              <th class="py-3 pr-4">Presenter</th>
+              <th class="py-3 pr-4">Source</th>
+              <th class="py-3"></th>
+            </tr>
+          </thead>
+          <tbody id="video-rows">
+            {videos.map(v => (
+              <tr class="border-b border-neutral-100 hover:bg-neutral-50" data-search={`${v.title} ${v.presenter ?? ''}`.toLowerCase()}>
+                <td class="py-2.5 pr-4 whitespace-nowrap text-neutral-600">{formatDay(v.date ?? v.uploadDate)}</td>
+                <td class="py-2.5 pr-4 font-medium text-neutral-900">{v.title}</td>
+                <td class="py-2.5 pr-4 text-neutral-600">{v.presenter ?? '—'}</td>
+                <td class="py-2.5 pr-4 text-neutral-600">{v.youtubeId ? 'YouTube' : v.vimeoHash ? 'Vimeo (private)' : v.vimeoId ? 'Vimeo' : '—'}</td>
+                <td class="py-2.5 text-right"><a href={`/members/admin/video?id=${encodeURIComponent(v.id)}`} class="text-[var(--hgp-primary)] font-semibold hover:underline">Edit</a></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  const input = document.getElementById('video-search') as HTMLInputElement;
+  const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>('#video-rows tr'));
+  input?.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase();
+    for (const row of rows) row.style.display = !q || (row.dataset.search ?? '').includes(q) ? '' : 'none';
+  });
+</script>

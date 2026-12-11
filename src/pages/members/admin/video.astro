@@ -1,0 +1,72 @@
+---
+export const prerender = false;
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import MembersAdminHeader from '../../../components/MembersAdminHeader.astro';
+import '../../../styles/global.css';
+import { getVideos, type VideoRecord } from '../../../lib/membersStore';
+import { videoLink, formatDay } from '../../../lib/memberFields';
+
+const id = Astro.url.searchParams.get('id');
+const found = id ? (await getVideos()).find(v => v.id === id) : undefined;
+if (id && !found) return Astro.redirect('/members/admin/videos?msg=' + encodeURIComponent('Video not found.'));
+const v: Partial<VideoRecord> = found ?? {};
+const input = 'w-full border border-neutral-300 rounded-lg px-3 py-2';
+const embed = v.youtubeId
+  ? `https://www.youtube-nocookie.com/embed/${v.youtubeId}`
+  : v.vimeoId ? `https://player.vimeo.com/video/${v.vimeoId}${v.vimeoHash ? `?h=${v.vimeoHash}` : ''}` : null;
+---
+
+<BaseLayout title={`${found ? 'Edit video' : 'Add video'} - Humanists of Greater Portland`}>
+  <MembersAdminHeader title={found ? found.title : 'Add a video'} current="videos" />
+
+  <section class="py-10 bg-white">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+      {embed && <iframe src={embed} title={v.title} allow="fullscreen; picture-in-picture" allowfullscreen class="w-full aspect-video rounded-xl bg-black mb-8"></iframe>}
+
+      <form method="POST" action="/api/members/admin/video" class="space-y-5">
+        <input type="hidden" name="id" value={found?.id ?? ''} />
+        <div>
+          <label class="block text-sm font-medium text-neutral-700 mb-1" for="url">Vimeo or YouTube link</label>
+          <input id="url" name="url" required value={videoLink(v)} placeholder="https://vimeo.com/123456789/abcdef1234" class={input} />
+          <p class="text-xs text-neutral-500 mt-1">For a private Vimeo video, use the share link that includes the code after the number.</p>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-neutral-700 mb-1" for="title">Title</label>
+          <input id="title" name="title" required value={v.title ?? ''} class={input} />
+        </div>
+        <div class="grid sm:grid-cols-2 gap-5">
+          <div>
+            <label class="block text-sm font-medium text-neutral-700 mb-1" for="date">Recording date</label>
+            <input id="date" name="date" type="date" required value={v.date ?? ''} class={input} />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-neutral-700 mb-1" for="presenter">Presenter</label>
+            <input id="presenter" name="presenter" value={v.presenter ?? ''} class={input} />
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-neutral-700 mb-1" for="description">Description</label>
+          <textarea id="description" name="description" rows="6" class={input}>{v.description ?? ''}</textarea>
+        </div>
+        {found && (
+          <p class="text-sm text-neutral-500">
+            {found.uploadDate ? `Uploaded ${formatDay(found.uploadDate)}` : 'Migrated from the old members site'}{found.addedBy ? ` by ${found.addedBy}` : ''}.
+          </p>
+        )}
+        <div class="flex items-center gap-4 pt-2">
+          <button type="submit" class="bg-[var(--hgp-primary)] text-white px-6 py-3 rounded-lg font-semibold hover:bg-[var(--hgp-mid)]">{found ? 'Save changes' : 'Add video'}</button>
+          <a href="/members/admin/videos" class="text-neutral-600 hover:underline">Cancel</a>
+        </div>
+      </form>
+
+      {found && (
+        <form method="POST" action="/api/members/admin/video" class="mt-10 pt-6 border-t border-neutral-200"
+          onsubmit="return confirm('Remove this video from the members library? (The video itself stays on Vimeo/YouTube.)')">
+          <input type="hidden" name="id" value={found.id} />
+          <input type="hidden" name="op" value="remove" />
+          <button type="submit" class="text-red-700 font-semibold hover:underline">Remove from library</button>
+        </form>
+      )}
+    </div>
+  </section>
+</BaseLayout>

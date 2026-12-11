@@ -1,0 +1,142 @@
+---
+export const prerender = false;
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/global.css';
+
+type Status = 'done' | 'partial' | 'decision' | 'later';
+interface Item { need: string; status: Status; how: string; link?: { href: string; label: string } }
+interface Section { title: string; items: Item[] }
+
+const sections: Section[] = [
+  {
+    title: 'Logging in',
+    items: [
+      { need: 'Log in with standard mechanisms', status: 'done',
+        how: 'Members log in with their username or email and password from the old members site. The first login moves the account over. Forgotten passwords are reset by email.' },
+      { need: 'Two kinds of users: Admin and standard', status: 'done',
+        how: 'Admins get a Site Administration section for managing members and videos. Board members are made admins in the hosting settings, with no code change.',
+        link: { href: '/members/admin', label: 'Site Administration (admins only)' } },
+      { need: 'Bot detection', status: 'done',
+        how: 'There\'s no public sign-up form for bots to target: accounts come from the existing member list or an invitation.' },
+      { need: 'Two-factor security', status: 'decision',
+        how: 'Not built into this hosting. Option A: "Log in with Google", so anyone with 2-step verification on their Google account gets it here too. Option B: an outside login service, which adds a monthly cost. Is 2FA a requirement for everyone, or for admins only?' },
+    ],
+  },
+  {
+    title: '1. Member info',
+    items: [
+      { need: 'Profile: name, optional picture, address, phone, email', status: 'done',
+        how: 'Members edit their own info and upload a photo.', link: { href: '/members/profile', label: 'My Profile' } },
+      { need: 'Join date, lifetime member, voting status', status: 'done',
+        how: 'Join date and voting status are set by admins. Lifetime is a box the member can tick, as the RFP describes.' },
+      { need: 'Contribution data: amounts, dates, funds', status: 'done',
+        how: 'Entered by admins. Each member sees their own on My Profile, and other members never see it. Someone would need to enter or import the records, and there\'s nothing on the old site to bring over.' },
+      { need: 'Visible to other members by default, but each field can be hidden', status: 'done',
+        how: 'Every field, the photo included, has its own "Hide from other members" box.', link: { href: '/members/directory', label: 'Membership List' } },
+      { need: 'Changes automatically tracked and logged', status: 'done',
+        how: 'Every change records who made it, when, and the before and after values. Members see the recent changes to their own profile, and admins see the full log.',
+        link: { href: '/members/admin/log', label: 'Change log (admins only)' } },
+      { need: 'Admin can add, delete, view and edit users', status: 'done',
+        how: 'Add, edit and remove members from Site Administration.', link: { href: '/members/admin', label: 'Manage members (admins only)' } },
+      { need: 'New members get a login automatically', status: 'later',
+        how: 'Planned: the Join form adds the new member to the list and emails them a login invitation, so nobody has to do it by hand. Until then, admins add members manually.' },
+    ],
+  },
+  {
+    title: '2. Videos',
+    items: [
+      { need: 'YouTube and private (embed-only) Vimeo videos', status: 'done',
+        how: 'About 700 recordings from the old site, plus every public recording on our program pages. Private Vimeo videos play here without ever being listed publicly.',
+        link: { href: '/members/videos', label: 'Video Library' } },
+      { need: 'View videos in large format', status: 'done',
+        how: 'Videos open in a large player with a full-screen button.' },
+      { need: 'Title, recording date, upload date, presenter, description', status: 'done', how: 'All stored for each video.' },
+      { need: 'Search each field separately; sort by date', status: 'done',
+        how: 'Use "Search by title, presenter or description" for separate fields, plus sorting by recording date or upload date.' },
+      { need: 'Only admins can add, edit or delete', status: 'done',
+        how: 'Admins paste a Vimeo or YouTube link and fill in the details. Every change is logged.', link: { href: '/members/admin/videos', label: 'Manage videos (admins only)' } },
+      { need: 'Less manual work for Roger', status: 'later',
+        how: 'Planned: new private videos appear automatically from the HGP Vimeo account, so Roger keeps uploading to Vimeo as he does now. This needs an access key from the Vimeo account.' },
+    ],
+  },
+  {
+    title: '3. Calendars',
+    items: [
+      { need: 'Private "HGP Members" calendar merged with the public calendar', status: 'partial',
+        how: 'The calendar page is built and shows the public calendar. The members calendar appears in its own color once we have its calendar ID, which is in that calendar\'s Google settings.',
+        link: { href: '/members/calendar', label: 'Member Calendar' } },
+    ],
+  },
+  {
+    title: '4. Board / committee / admin info',
+    items: [
+      { need: 'Bylaws, articles of incorporation, policy documents', status: 'done', how: 'Linked at the top of the documents page.', link: { href: '/members/documents', label: 'Documents' } },
+      { need: 'Meeting minutes by committee, searchable by date, committee and content', status: 'done',
+        how: 'Minutes from the old site, filterable by committee, with search through the full text.' },
+      { need: 'Adding new minutes', status: 'later',
+        how: 'An admin upload form, like the video one. Not built yet.' },
+    ],
+  },
+  {
+    title: '5. Message boards (preferred, not required)',
+    items: [
+      { need: 'Topic message boards with notification preferences', status: 'decision',
+        how: 'Recommendation: use an existing hosted service (Google Groups, or a forum service such as Discourse) and link to it from here, instead of building one. Those already handle email digests, replies and per-topic notifications. Which one depends on how members want to use it.' },
+    ],
+  },
+];
+
+const badge: Record<Status, { label: string; cls: string }> = {
+  done: { label: 'In the prototype', cls: 'bg-green-100 text-green-800' },
+  partial: { label: 'Partly done', cls: 'bg-[var(--hgp-gold-soft)] text-[var(--hgp-gold-ink)]' },
+  decision: { label: 'Needs a decision', cls: 'bg-blue-100 text-blue-800' },
+  later: { label: 'Planned', cls: 'bg-neutral-100 text-neutral-600' },
+};
+const counts = sections.flatMap(s => s.items).reduce((acc, i) => ({ ...acc, [i.status]: (acc[i.status] ?? 0) + 1 }), {} as Record<Status, number>);
+---
+
+<BaseLayout title="RFP Checklist - Humanists of Greater Portland">
+  <section class="hgp-cta text-white py-12">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      <a href="/members" class="inline-flex items-center gap-2 text-[var(--hgp-on-primary)] hover:text-white mb-4 transition-colors">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
+        Members Area
+      </a>
+      <h1 class="text-4xl font-bold mb-2">Members-site RFP checklist</h1>
+      <p class="text-[var(--hgp-on-primary)] max-w-2xl">
+        Each requirement from the Communication Committee's request for proposal, and where it is in this prototype.
+        The prototype runs on the same hosting as our public site, with no new hosting or vendor costs.
+      </p>
+    </div>
+  </section>
+
+  <section class="py-10 bg-white">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-wrap gap-2 mb-10">
+        {(Object.keys(badge) as Status[]).filter(s => counts[s]).map(s => (
+          <span class={`text-sm font-medium px-3 py-1 rounded-full ${badge[s].cls}`}>{counts[s]} {badge[s].label.toLowerCase()}</span>
+        ))}
+      </div>
+
+      {sections.map(section => (
+        <div class="mb-12">
+          <h2 class="text-2xl font-bold text-neutral-900 mb-4">{section.title}</h2>
+          <ul class="divide-y divide-neutral-100 border-y border-neutral-100">
+            {section.items.map(item => (
+              <li class="py-4 grid sm:grid-cols-[1fr_auto] gap-x-6 gap-y-1">
+                <div>
+                  <p class="font-semibold text-neutral-900">{item.need}</p>
+                  <p class="text-neutral-600 text-sm mt-1 leading-relaxed">{item.how}</p>
+                  {item.link && <a href={item.link.href} class="inline-block mt-2 text-sm font-semibold text-[var(--hgp-primary)] hover:underline">{item.link.label} →</a>}
+                </div>
+                <span class={`self-start justify-self-start sm:justify-self-end text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${badge[item.status].cls}`}>{badge[item.status].label}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+
+      <p class="text-sm text-neutral-500">Admin-only pages need an admin login. If you're on the board and want to try them, ask Dave or Keith to make you an admin.</p>
+    </div>
+  </section>
+</BaseLayout>

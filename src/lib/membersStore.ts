@@ -21,8 +21,36 @@ export interface MemberRecord {
   state?: string;
   memberSince?: string;
   interests?: string;
+  /** Lifetime member opt-in (RFP: member-editable). */
+  lifetime?: boolean;
+  /** Voting member (set by admins only). */
+  voting?: boolean;
+  /** Contribution history (set by admins; visible only to the member and admins). */
+  contributions?: Contribution[];
+  /** True when the member has uploaded a photo (stored separately, see photos). */
+  hasPhoto?: boolean;
   /** Field names the member has chosen to hide from other members. */
   hidden?: string[];
+}
+
+export interface Contribution {
+  /** YYYY-MM-DD */
+  date: string;
+  amount: number;
+  /** e.g. General, Scholarship */
+  fund: string;
+}
+
+/** One entry per save that changed something (RFP: changes tracked/logged). */
+export interface ChangeLogEntry {
+  at: string;
+  /** Who made the change. */
+  byEmail: string;
+  byName: string;
+  memberId: string;
+  memberName: string;
+  action: 'edit' | 'add' | 'remove' | 'video-add' | 'video-edit' | 'video-remove';
+  changes: { field: string; from: string; to: string }[];
 }
 
 export interface ReadingSignup {
@@ -40,6 +68,8 @@ export interface VideoRecord {
   date?: string;
   uploadDate?: string;
   presenter?: string;
+  /** Who added it through the admin screen (blank for migrated videos). */
+  addedBy?: string;
   youtubeId?: string;
   vimeoId?: string;
   vimeoHash?: string;
@@ -60,12 +90,13 @@ const LOCAL_DIR = '.data';
 // Sample data so the prototype renders something before real data is loaded.
 const SEEDS: Record<string, unknown> = {
   directory: [
-    { id: 'm1', name: 'Ada Lovelace', email: 'ada@example.org', phone: '503-555-0101', city: 'Portland', memberSince: '2019', interests: 'Mathematics, weaving' },
+    { id: 'm1', name: 'Ada Lovelace', email: 'ada@example.org', phone: '503-555-0101', city: 'Portland', memberSince: '2019', interests: 'Mathematics, weaving', voting: true, contributions: [{ date: '2026-03-01', amount: 60, fund: 'General' }] },
     { id: 'm2', name: 'Carl Sagan', email: 'carl@example.org', phone: '503-555-0102', city: 'Beaverton', memberSince: '2021', interests: 'Astronomy, science outreach' },
     { id: 'm3', name: 'Zora Neale Hurston', email: 'zora@example.org', city: 'Portland', memberSince: '2020', interests: 'Anthropology, literature' },
   ] satisfies MemberRecord[],
   signups: [] satisfies ReadingSignup[],
   'auth-bridge': [],
+  changelog: [] satisfies ChangeLogEntry[],
   documents: [] satisfies DocumentRecord[],
   videos: [
     { id: 'v1', title: 'Sample Members-Only Recording', date: '2026-06-14', youtubeId: 'lB6kdha6pp4', description: 'Placeholder — replace with an unlisted video. Real entries are stored in Netlify Blobs, not the public repo.' },
@@ -120,3 +151,79 @@ export const getSignups = () => readKey<ReadingSignup[]>('signups');
 export const setSignups = (s: ReadingSignup[]) => writeKey('signups', s);
 export const getVideos = () => readKey<VideoRecord[]>('videos');
 export const getDocuments = () => readKey<DocumentRecord[]>('documents');
+export const setVideos = (v: VideoRecord[]) => writeKey('videos', v);
+export const getChangeLog = () => readKey<ChangeLogEntry[]>('changelog');
+
+const CHANGELOG_LIMIT = 5000;
+
+/** Append entries to the change log (newest first), skipping empty diffs. */
+export async function logChanges(entries: ChangeLogEntry[]): Promise<void> {
+  const real = entries.filter(e => e.changes.length > 0 || e.action === 'remove' || e.action === 'video-remove');
+  if (!real.length) return;
+  const log = await getChangeLog();
+  await writeKey('changelog', [...real.reverse(), ...log].slice(0, CHANGELOG_LIMIT));
+}
+
+const show = (v: unknown): string => {
+  if (v === undefined || v === null || v === '') return '';
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+  if (Array.isArray(v)) {
+    return v.map(x => (typeof x === 'object' && x ? Object.values(x).join(' / ') : String(x))).join('; ');
+  }
+  return String(v);
+};
+
+/** Field-by-field diff of two records, for the change log. */
+export function diffRecords<T extends object>(before: Partial<T>, after: Partial<T>, fields: (keyof T)[]) {
+  const changes: { field: string; from: string; to: string }[] = [];
+  for (const f of fields) {
+    const from = show(before[f]);
+    const to = show(after[f]);
+    if (from !== to) changes.push({ field: String(f), from, to });
+  }
+  return changes;
+}
+
+// ---- Member photos (binary, kept out of the JSON directory) ----
+
+const PHOTO_STORE = 'member-photos';
+const PHOTO_DIR = path.join(LOCAL_DIR, 'photos');
+
+export async function savePhoto(memberId: string, data: ArrayBuffer, contentType: string): Promise<void> {
+  if (useLocalFiles) {
+    await fs.mkdir(PHOTO_DIR, { recursive: true });
+    await fs.writeFile(path.join(PHOTO_DIR, memberId), Buffer.from(data));
+    await fs.writeFile(path.join(PHOTO_DIR, `${memberId}.type`), contentType);
+  } else {
+    await getStore(PHOTO_STORE).set(memberId, data, { metadata: { contentType } });
+  }
+}
+
+export async function getPhoto(memberId: string): Promise<{ data: ArrayBuffer; contentType: string } | null> {
+  if (useLocalFiles) {
+    try {
+      const buf = await fs.readFile(path.join(PHOTO_DIR, memberId));
+      const contentType = await fs.readFile(path.join(PHOTO_DIR, `${memberId}.type`), 'utf8').catch(() => 'image/jpeg');
+      return { data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer, contentType };
+    } catch {
+      return null;
+    }
+  }
+  const result = await getStore({ name: PHOTO_STORE, consistency: 'strong' }).getWithMetadata(memberId, { type: 'arrayBuffer' });
+  if (!result) return null;
+  return { data: result.data, contentType: String(result.metadata?.contentType ?? 'image/jpeg') };
+}
+
+export async function deletePhoto(memberId: string): Promise<void> {
+  if (useLocalFiles) {
+    await fs.rm(path.join(PHOTO_DIR, memberId), { force: true });
+    await fs.rm(path.join(PHOTO_DIR, `${memberId}.type`), { force: true });
+  } else {
+    await getStore(PHOTO_STORE).delete(memberId);
+  }
+}
+
+/** Find the signed-in member's directory record (matched by email). */
+export function findByEmail(directory: MemberRecord[], email: string): MemberRecord | undefined {
+  return directory.find(m => m.email?.toLowerCase() === email.toLowerCase());
+}

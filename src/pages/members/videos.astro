@@ -50,10 +50,11 @@ for (const v of archive) {
     title: v.title,
     startTime: `${v.date ?? v.uploadDate}T12:00:00`,
     presenter: v.presenter,
-    description: v.description?.slice(0, 200),
+    description: v.description?.slice(0, 600),
     youtubeId: v.youtubeId,
     vimeoId: v.vimeoId,
     vimeoHash: v.vimeoHash,
+    uploadDate: v.uploadDate,
     badge: v.vimeoId ? 'Members only' : undefined,
     embed: true,
   });
@@ -76,13 +77,14 @@ items.sort((a, b) => ts(b.startTime) - ts(a.startTime));
       <p class="text-xl text-[var(--hgp-on-primary)] max-w-2xl">
         {items.length} recordings — every past program, including members-only videos.
         Please don't share members-only recordings outside HGP.
+        {Astro.locals.member?.isAdmin && <> <a href="/members/admin/videos" class="underline hover:no-underline whitespace-nowrap">Manage videos →</a></>}
       </p>
     </div>
   </section>
 
   <section class="py-8 bg-white">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <PastEventsGrid events={items} client:load />
+      <PastEventsGrid events={items} advanced client:load />
     </div>
   </section>
 </BaseLayout>

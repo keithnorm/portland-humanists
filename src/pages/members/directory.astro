@@ -3,14 +3,21 @@ export const prerender = false;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import '../../styles/global.css';
 import { getDirectory } from '../../lib/membersStore';
+import { initials, photoUrl } from '../../lib/memberFields';
 
 const viewer = Astro.locals.member!;
+const hiddenNote = (m: { hidden?: string[] }, key: string) =>
+  viewer.isAdmin && m.hidden?.includes(key) ? ' (hidden)' : '';
 const members = (await getDirectory())
   .map(m => {
-    // Respect per-field privacy choices (members always see their own info).
-    if (!m.hidden?.length || m.email?.toLowerCase() === viewer.email.toLowerCase()) return m;
-    const visible = { ...m };
+    // Respect per-field privacy choices. Members always see their own info,
+    // and admins see everything (hidden fields are marked for them).
+    // Contributions are never shown here.
+    const { contributions: _c, ...rest } = m;
+    if (!m.hidden?.length || viewer.isAdmin || m.email?.toLowerCase() === viewer.email.toLowerCase()) return rest;
+    const visible: typeof rest = { ...rest };
     for (const key of m.hidden) delete (visible as Record<string, unknown>)[key];
+    if (m.hidden.includes('photo')) delete visible.hasPhoto;
     return visible;
   })
   .sort((a, b) => a.name.localeCompare(b.name));
@@ -55,12 +62,19 @@ const members = (await getDirectory())
             {members.map(m => (
               <tr class="border-b border-neutral-100 hover:bg-neutral-50" data-search={`${m.name} ${m.city ?? ''} ${m.interests ?? ''}`.toLowerCase()}>
                 <td class="py-3 pr-4 font-medium text-neutral-900">
-                  {m.name}
-                  {m.interests && <div class="text-xs text-neutral-500 font-normal">{m.interests}</div>}
+                  <div class="flex items-center gap-3">
+                    {photoUrl(m)
+                      ? <img src={photoUrl(m)} alt="" loading="lazy" class="w-10 h-10 rounded-full object-cover shrink-0" />
+                      : <span class="w-10 h-10 rounded-full bg-[var(--hgp-surface)] text-[var(--hgp-primary)] text-sm font-semibold flex items-center justify-center shrink-0">{initials(m.name)}</span>}
+                    <div>
+                      {m.name}{m.lifetime && <span class="ml-2 text-[10px] uppercase tracking-wide bg-[var(--hgp-gold-soft)] text-[var(--hgp-gold-ink)] px-1.5 py-0.5 rounded">Lifetime</span>}
+                      {m.interests && <div class="text-xs text-neutral-500 font-normal">{m.interests}</div>}
+                    </div>
+                  </div>
                 </td>
-                <td class="py-3 pr-4">{m.email ? <a href={`mailto:${m.email}`} class="text-[var(--hgp-primary)] hover:underline">{m.email}</a> : <span class="text-neutral-400">—</span>}</td>
-                <td class="py-3 pr-4">{m.phone ? <a href={`tel:${m.phone}`} class="hover:underline">{m.phone}</a> : <span class="text-neutral-400">—</span>}</td>
-                <td class="py-3 pr-4">{m.city ?? <span class="text-neutral-400">—</span>}</td>
+                <td class="py-3 pr-4">{m.email ? <><a href={`mailto:${m.email}`} class="text-[var(--hgp-primary)] hover:underline">{m.email}</a><span class="text-xs text-neutral-400">{hiddenNote(m, 'email')}</span></> : <span class="text-neutral-400">—</span>}</td>
+                <td class="py-3 pr-4">{m.phone ? <><a href={`tel:${m.phone}`} class="hover:underline">{m.phone}</a><span class="text-xs text-neutral-400">{hiddenNote(m, 'phone')}</span></> : <span class="text-neutral-400">—</span>}</td>
+                <td class="py-3 pr-4">{m.city ? <>{m.city}<span class="text-xs text-neutral-400">{hiddenNote(m, 'city')}</span></> : <span class="text-neutral-400">—</span>}</td>
                 <td class="py-3">{m.memberSince ?? <span class="text-neutral-400">—</span>}</td>
               </tr>
             ))}

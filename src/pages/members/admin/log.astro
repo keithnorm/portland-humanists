@@ -1,0 +1,57 @@
+---
+export const prerender = false;
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import MembersAdminHeader from '../../../components/MembersAdminHeader.astro';
+import '../../../styles/global.css';
+import { getChangeLog } from '../../../lib/membersStore';
+import { label, formatWhen } from '../../../lib/memberFields';
+
+const PAGE = 100;
+const page = Math.max(1, Number(Astro.url.searchParams.get('page') ?? 1) || 1);
+const log = await getChangeLog();
+const entries = log.slice((page - 1) * PAGE, page * PAGE);
+
+const verb: Record<string, string> = {
+  edit: 'edited', add: 'added', remove: 'removed',
+  'video-add': 'added video', 'video-edit': 'edited video', 'video-remove': 'removed video',
+};
+const isVideo = (a: string) => a.startsWith('video');
+---
+
+<BaseLayout title="Change Log - Humanists of Greater Portland">
+  <MembersAdminHeader title="Change log" current="log"
+    intro="Every change to a member record or library video: who made it, when, and what changed. Members' own profile edits are included." />
+
+  <section class="py-10 bg-white">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      {entries.length === 0 ? (
+        <p class="text-neutral-500">No changes logged yet.</p>
+      ) : (
+        <ol class="divide-y divide-neutral-100">
+          {entries.map(e => (
+            <li class="py-4 text-sm">
+              <div>
+                <span class="text-neutral-500">{formatWhen(e.at)}</span> ·
+                <span class="font-medium text-neutral-900">{e.byName}</span> {verb[e.action] ?? e.action}{' '}
+                {isVideo(e.action) || e.action === 'remove'
+                  ? <span class="font-medium">{e.memberName}</span>
+                  : <a href={`/members/admin/member?id=${encodeURIComponent(e.memberId)}`} class="font-medium text-[var(--hgp-primary)] hover:underline">{e.memberName}</a>}
+              </div>
+              {e.changes.length > 0 && (
+                <ul class="mt-1.5 ml-4 text-neutral-600 space-y-0.5">
+                  {e.changes.map(c => (
+                    <li><span class="font-medium text-neutral-800">{label(c.field)}:</span> {c.from || '(blank)'} → {c.to || '(blank)'}</li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      <div class="flex justify-between mt-8 text-sm font-semibold">
+        {page > 1 ? <a href={`?page=${page - 1}`} class="text-[var(--hgp-primary)] hover:underline">← Newer</a> : <span />}
+        {log.length > page * PAGE && <a href={`?page=${page + 1}`} class="text-[var(--hgp-primary)] hover:underline">Older →</a>}
+      </div>
+    </div>
+  </section>
+</BaseLayout>

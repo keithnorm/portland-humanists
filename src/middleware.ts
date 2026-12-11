@@ -52,6 +52,17 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return context.redirect(`/members/login?redirect=${encodeURIComponent(context.url.pathname)}`);
   }
 
+  // Admin-only pages and endpoints.
+  if ((path.startsWith('/members/admin') || path.startsWith('/api/members/admin')) && !user.isAdmin) {
+    if (path.startsWith('/api/')) {
+      return new Response(JSON.stringify({ error: 'forbidden' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return context.redirect('/members?msg=' + encodeURIComponent('That page is for site administrators.'));
+  }
+
   context.locals.member = user;
   return next();
 });

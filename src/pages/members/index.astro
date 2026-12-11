@@ -4,6 +4,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import '../../styles/global.css';
 
 const member = Astro.locals.member!;
+const message = Astro.url.searchParams.get('msg');
 
 const features = [
   {
@@ -25,6 +26,12 @@ const features = [
     icon: 'M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z',
   },
   {
+    href: '/members/calendar',
+    title: 'Member Calendar',
+    description: 'Public programs and members-only events together in one calendar.',
+    icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
+  },
+  {
     href: '/members/documents',
     title: 'Board & Committee Documents',
     description: 'Minutes of meetings, searchable by committee and content, plus bylaws and founding documents.',
@@ -36,6 +43,12 @@ const features = [
     description: 'Update your contact info and choose what other members can see.',
     icon: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',
   },
+  ...(member.isAdmin ? [{
+    href: '/members/admin',
+    title: 'Site Administration',
+    description: 'Add, edit or remove members and videos, set voting status and contributions, and see the change log.',
+    icon: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065zM15 12a3 3 0 11-6 0 3 3 0 016 0z',
+  }] : []),
 ];
 
 // Sections from the old members site, shown as placeholders so the
@@ -45,7 +58,6 @@ const comingSoon = [
   'Newsletter & archive',
   'Library & reading lists',
   'Photo gallery',
-  'Member calendar',
   'Discussion forum',
 ];
 ---
@@ -63,6 +75,16 @@ const comingSoon = [
 
   <section class="py-16 bg-white">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      {message && (
+        <div class="mb-8 bg-[var(--hgp-gold-soft)] border border-[var(--hgp-gold)]/40 text-neutral-800 rounded-lg px-4 py-3">{message}</div>
+      )}
+      <a href="/members/rfp" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-10 rounded-xl border-2 border-dashed border-[var(--hgp-primary)]/30 bg-[var(--hgp-surface)] px-6 py-5 hover:border-[var(--hgp-primary)]/60 transition-colors">
+        <span>
+          <span class="block font-bold text-neutral-900">Reviewing this for the Communication Committee?</span>
+          <span class="text-neutral-600 text-sm">See how each item in the members-site RFP maps to this prototype, and what's still open.</span>
+        </span>
+        <span class="font-semibold text-[var(--hgp-primary)] whitespace-nowrap">RFP checklist →</span>
+      </a>
       <div class="grid md:grid-cols-3 gap-6">
         {features.map(f => (
           <a href={f.href} class="block bg-neutral-50 rounded-xl p-8 hover:shadow-lg transition-shadow">

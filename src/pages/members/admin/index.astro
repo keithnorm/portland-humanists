@@ -1,0 +1,79 @@
+---
+export const prerender = false;
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import MembersAdminHeader from '../../../components/MembersAdminHeader.astro';
+import '../../../styles/global.css';
+import { getDirectory } from '../../../lib/membersStore';
+import { initials, photoUrl, sortedContributions, formatDay } from '../../../lib/memberFields';
+
+const members = (await getDirectory()).slice().sort((a, b) => a.name.localeCompare(b.name));
+const voting = members.filter(m => m.voting).length;
+const lifetime = members.filter(m => m.lifetime).length;
+---
+
+<BaseLayout title="Manage Members - Humanists of Greater Portland">
+  <MembersAdminHeader title="Members" current="members"
+    intro="Add, edit or remove members, and set the fields members can't change themselves: join date, voting status and contributions. Every change is logged." />
+
+  <section class="py-10 bg-white">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col sm:flex-row sm:items-center gap-4 justify-between mb-6">
+        <input id="admin-search" type="search" placeholder={`Search ${members.length} members…`}
+          class="w-full sm:w-96 border border-neutral-300 rounded-lg px-4 py-2.5" />
+        <a href="/members/admin/member" class="inline-flex items-center justify-center gap-2 bg-[var(--hgp-primary)] text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-[var(--hgp-mid)]">
+          + Add member
+        </a>
+      </div>
+      <p class="text-sm text-neutral-500 mb-4">{members.length} members · {voting} voting · {lifetime} lifetime</p>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead>
+            <tr class="border-b-2 border-neutral-200 text-xs text-neutral-500 uppercase tracking-wide">
+              <th class="py-3 pr-4">Name</th>
+              <th class="py-3 pr-4">Email</th>
+              <th class="py-3 pr-4">Joined</th>
+              <th class="py-3 pr-4">Voting</th>
+              <th class="py-3 pr-4">Lifetime</th>
+              <th class="py-3 pr-4">Last contribution</th>
+              <th class="py-3"></th>
+            </tr>
+          </thead>
+          <tbody id="admin-rows">
+            {members.map(m => {
+              const last = sortedContributions(m.contributions)[0];
+              const photo = photoUrl(m);
+              return (
+                <tr class="border-b border-neutral-100 hover:bg-neutral-50" data-search={`${m.name} ${m.email} ${m.city ?? ''}`.toLowerCase()}>
+                  <td class="py-2.5 pr-4">
+                    <div class="flex items-center gap-3">
+                      {photo
+                        ? <img src={photo} alt="" loading="lazy" class="w-8 h-8 rounded-full object-cover" />
+                        : <span class="w-8 h-8 rounded-full bg-[var(--hgp-surface)] text-[var(--hgp-primary)] text-xs font-semibold flex items-center justify-center">{initials(m.name)}</span>}
+                      <span class="font-medium text-neutral-900">{m.name}</span>
+                    </div>
+                  </td>
+                  <td class="py-2.5 pr-4 text-neutral-600">{m.email}</td>
+                  <td class="py-2.5 pr-4">{m.memberSince ?? '—'}</td>
+                  <td class="py-2.5 pr-4">{m.voting ? 'Yes' : '—'}</td>
+                  <td class="py-2.5 pr-4">{m.lifetime ? 'Yes' : '—'}</td>
+                  <td class="py-2.5 pr-4">{last ? `${formatDay(last.date)} · $${last.amount}` : '—'}</td>
+                  <td class="py-2.5 text-right"><a href={`/members/admin/member?id=${encodeURIComponent(m.id)}`} class="text-[var(--hgp-primary)] font-semibold hover:underline">Edit</a></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  const input = document.getElementById('admin-search') as HTMLInputElement;
+  const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>('#admin-rows tr'));
+  input?.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase();
+    for (const row of rows) row.style.display = !q || (row.dataset.search ?? '').includes(q) ? '' : 'none';
+  });
+</script>

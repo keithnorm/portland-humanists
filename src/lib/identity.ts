@@ -13,6 +13,22 @@ export interface MemberUser {
   id: string;
   email: string;
   name: string;
+  /** Board/site admins: can manage members, videos and see the change log. */
+  isAdmin: boolean;
+}
+
+/**
+ * Admins are Identity users with the "admin" role (set in Netlify's Identity
+ * tab), or anyone listed in the MEMBERS_ADMIN_EMAILS env var (comma-separated).
+ * The env var is read at runtime so admins can change without a code change.
+ */
+function adminEmails(): string[] {
+  const raw = (typeof process !== 'undefined' && process.env?.MEMBERS_ADMIN_EMAILS) || import.meta.env.MEMBERS_ADMIN_EMAILS || '';
+  return String(raw).split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
+}
+
+export function isAdminUser(email: string, roles: string[] = []): boolean {
+  return roles.includes('admin') || adminEmails().includes(email.toLowerCase());
 }
 
 export const SESSION_COOKIE = 'hgp_member_session';
@@ -36,8 +52,9 @@ function parseCookies(header: string | null): Record<string, string> {
 /** Validate an Identity JWT against the site's GoTrue endpoint. */
 export async function validateToken(token: string, origin: string): Promise<MemberUser | null> {
   if (import.meta.env.DEV && token.startsWith(DEV_TOKEN_PREFIX)) {
-    const [, name, email] = token.split(':');
-    return { id: 'dev-user', name: name || 'Dev Member', email: email || 'dev@example.org' };
+    const [, name, email, role] = token.split(':');
+    const devEmail = email || 'dev@example.org';
+    return { id: 'dev-user', name: name || 'Dev Member', email: devEmail, isAdmin: role === 'admin' || isAdminUser(devEmail) };
   }
   // Allow overriding the Identity endpoint (e.g. testing a branch deploy
   // against the production site's Identity instance).
@@ -52,6 +69,7 @@ export async function validateToken(token: string, origin: string): Promise<Memb
       id: user.id,
       email: user.email,
       name: user.user_metadata?.full_name || user.email,
+      isAdmin: isAdminUser(user.email, user.app_metadata?.roles ?? []),
     };
   } catch {
     return null;
