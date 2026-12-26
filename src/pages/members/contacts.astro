@@ -25,6 +25,7 @@ const people = (await getDirectory()).map(m => visibleMember(m))
 
   <section class="py-12 bg-white">
     <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      {Astro.locals.member?.isAdmin && <p class="mb-4"><a href="/members/admin/contacts" class="font-semibold text-[var(--hgp-primary)] hover:underline">Edit this list →</a></p>}
       {people.length === 0 && <p class="text-neutral-600">Nobody is listed yet.</p>}
       <ul class="divide-y divide-neutral-200">
         {people.map(m => (
