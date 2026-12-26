@@ -197,6 +197,7 @@ export default function PastEventsGrid({ events, advanced = false }: { events: P
   const [fTitle, setFTitle] = useState('');
   const [fPresenter, setFPresenter] = useState('');
   const [fDescription, setFDescription] = useState('');
+  const [access, setAccess] = useState<'' | 'members' | 'public'>('');
   const [sort, setSort] = useState<SortKey>('recorded-desc');
   const [year, setYear] = useState<number | null>(null);
   const [topic, setTopic] = useState<string | null>(null);
@@ -227,6 +228,7 @@ export default function PastEventsGrid({ events, advanced = false }: { events: P
       return ws.every(w => hay.includes(w));
     };
     const list = events.filter(e => {
+      if (access && (access === 'members') !== (e.badge === 'Members only')) return false;
       if (fTitle && !has(e.title, fTitle)) return false;
       if (fPresenter && !has(e.presenter, fPresenter)) return false;
       if (fDescription && !has(e.description, fDescription)) return false;
@@ -242,10 +244,10 @@ export default function PastEventsGrid({ events, advanced = false }: { events: P
     if (sort === 'recorded-asc') list.sort((a, b) => parseDate(a.startTime).getTime() - parseDate(b.startTime).getTime());
     else if (sort === 'uploaded-desc') list.sort((a, b) => uploadTime(b) - uploadTime(a));
     return list;
-  }, [events, query, year, topic, videoOnly, fTitle, fPresenter, fDescription, sort]);
+  }, [events, query, year, topic, videoOnly, fTitle, fPresenter, fDescription, access, sort]);
 
   const fieldFiltered = fTitle.trim() !== '' || fPresenter.trim() !== '' || fDescription.trim() !== '';
-  const isFiltered = query.trim() !== '' || year !== null || topic !== null || videoOnly || fieldFiltered;
+  const isFiltered = query.trim() !== '' || year !== null || topic !== null || videoOnly || fieldFiltered || access !== '';
 
   // Deep links from program pages: /events/past?topic=Science
   useEffect(() => {
@@ -254,7 +256,7 @@ export default function PastEventsGrid({ events, advanced = false }: { events: P
   }, [topicCounts]);
 
   // Reset the visible batch whenever the filters change
-  useEffect(() => { setShown(BATCH); }, [query, year, topic, videoOnly, fTitle, fPresenter, fDescription, sort]);
+  useEffect(() => { setShown(BATCH); }, [query, year, topic, videoOnly, fTitle, fPresenter, fDescription, access, sort]);
 
   function pickTopic(t: string | null) {
     setTopic(prev => (prev === t ? null : t));
@@ -263,7 +265,7 @@ export default function PastEventsGrid({ events, advanced = false }: { events: P
 
   function clearAll() {
     setQuery(''); setYear(null); setTopic(null); setVideoOnly(false);
-    setFTitle(''); setFPresenter(''); setFDescription('');
+    setAccess(''); setFTitle(''); setFPresenter(''); setFDescription('');
   }
 
   const chip = (active: boolean) =>
@@ -287,8 +289,8 @@ export default function PastEventsGrid({ events, advanced = false }: { events: P
 
       {/* Search + filters */}
       <div className="mb-8 space-y-4">
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
+        <div className={`flex flex-col sm:flex-row gap-3 ${advanced ? 'sm:flex-wrap' : ''}`}>
+          <div className={`relative flex-1 ${advanced ? 'sm:basis-full' : ''}`}>
             <svg className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z" />
             </svg>
@@ -314,6 +316,18 @@ export default function PastEventsGrid({ events, advanced = false }: { events: P
             <input type="checkbox" checked={videoOnly} onChange={e => setVideoOnly(e.target.checked)} className="w-4 h-4 accent-[var(--hgp-primary)]" />
             With video
           </label>
+          {advanced && (
+            <select
+              value={access}
+              onChange={e => setAccess(e.target.value as '' | 'members' | 'public')}
+              aria-label="Show public or members-only videos"
+              className="py-3 pl-3 pr-9 bg-white ring-1 ring-neutral-300 rounded-lg text-neutral-700 focus:outline-none focus:ring-2 focus:ring-[var(--hgp-primary)]"
+            >
+              <option value="">Public and members-only</option>
+              <option value="members">Members-only</option>
+              <option value="public">Public</option>
+            </select>
+          )}
           {advanced && (
             <select
               value={sort}

@@ -3,7 +3,7 @@ export const prerender = false;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import '../../styles/global.css';
 
-type Status = 'done' | 'partial' | 'decision' | 'later';
+type Status = 'done' | 'partial' | 'later' | 'dropped';
 interface Item { need: string; status: Status; how: string; link?: { href: string; label: string } }
 interface Section { title: string; items: Item[] }
 
@@ -12,14 +12,14 @@ const sections: Section[] = [
     title: 'Logging in',
     items: [
       { need: 'Log in with standard mechanisms', status: 'done',
-        how: 'Members log in with their username or email and password from the old members site. The first login moves the account over. Forgotten passwords are reset by email.' },
+        how: 'Members log in with their username or email and password from the old members site. The first login moves the account over. Anyone who has forgotten theirs can ask for an emailed link to choose a new one.' },
       { need: 'Two kinds of users: Admin and standard', status: 'done',
         how: 'Admins get a Site Administration section for managing members and videos. Board members are made admins in the hosting settings, with no code change.',
         link: { href: '/members/admin', label: 'Site Administration (admins only)' } },
       { need: 'Bot detection', status: 'done',
         how: 'There\'s no public sign-up form for bots to target: accounts come from the existing member list or an invitation.' },
-      { need: 'Two-factor security', status: 'decision',
-        how: 'Not built into this hosting. Option A: "Log in with Google", so anyone with 2-step verification on their Google account gets it here too. Option B: an outside login service, which adds a monthly cost. Is 2FA a requirement for everyone, or for admins only?' },
+      { need: 'Two-factor security', status: 'dropped',
+        how: 'The committee decided it isn\'t needed.' },
     ],
   },
   {
@@ -27,19 +27,19 @@ const sections: Section[] = [
     items: [
       { need: 'Profile: name, optional picture, address, phone, email', status: 'done',
         how: 'Members edit their own info and upload a photo.', link: { href: '/members/profile', label: 'My Profile' } },
-      { need: 'Join date, lifetime member, voting status', status: 'done',
-        how: 'Join date and voting status are set by admins. Lifetime is a box the member can tick, as the RFP describes.' },
+      { need: 'Join date, renewal date, lifetime member, voting status', status: 'done',
+        how: 'All set by admins. Lifetime status always shows on the Membership List. Members see their own renewal date on My Profile.' },
       { need: 'Contribution data: amounts, dates, funds', status: 'done',
-        how: 'Entered by admins. Each member sees their own on My Profile, and other members never see it. Someone would need to enter or import the records, and there\'s nothing on the old site to bring over.' },
+        how: 'Entered by admins, and the amount is optional. Each member sees their own on My Profile, and other members never see it. Someone would need to enter or import the records, and there\'s nothing on the old site to bring over.' },
       { need: 'Visible to other members by default, but each field can be hidden', status: 'done',
         how: 'Every field, the photo included, has its own "Hide from other members" box.', link: { href: '/members/directory', label: 'Membership List' } },
       { need: 'Changes automatically tracked and logged', status: 'done',
         how: 'Every change records who made it, when, and the before and after values. Members see the recent changes to their own profile, and admins see the full log.',
         link: { href: '/members/admin/log', label: 'Change log (admins only)' } },
       { need: 'Admin can add, delete, view and edit users', status: 'done',
-        how: 'Add, edit and remove members from Site Administration.', link: { href: '/members/admin', label: 'Manage members (admins only)' } },
+        how: 'Adding a member can email them a link to set up their login. Removing a member also turns off their login.', link: { href: '/members/admin', label: 'Manage members (admins only)' } },
       { need: 'New members get a login automatically', status: 'later',
-        how: 'Planned: the Join form adds the new member to the list and emails them a login invitation, so nobody has to do it by hand. Until then, admins add members manually.' },
+        how: 'Planned: the Join form adds the new member and emails them a login invitation. Until then, an admin does both from the Add Member page.' },
     ],
   },
   {
@@ -52,11 +52,11 @@ const sections: Section[] = [
         how: 'Videos open in a large player with a full-screen button.' },
       { need: 'Title, recording date, upload date, presenter, description', status: 'done', how: 'All stored for each video.' },
       { need: 'Search each field separately; sort by date', status: 'done',
-        how: 'Use "Search by title, presenter or description" for separate fields, plus sorting by recording date or upload date.' },
+        how: 'Use "Search by title, presenter or description" for separate fields, plus sorting by recording date or upload date. You can also show only members-only or only public videos.' },
       { need: 'Only admins can add, edit or delete', status: 'done',
         how: 'Admins paste a Vimeo or YouTube link and fill in the details. Every change is logged.', link: { href: '/members/admin/videos', label: 'Manage videos (admins only)' } },
-      { need: 'Less manual work for Roger', status: 'later',
-        how: 'Planned: new private videos appear automatically from the HGP Vimeo account, so Roger keeps uploading to Vimeo as he does now. This needs an access key from the Vimeo account.' },
+      { need: 'Add new Vimeo videos automatically', status: 'dropped',
+        how: 'Roger prefers to paste in the link, the same way as for YouTube.' },
     ],
   },
   {
@@ -73,15 +73,22 @@ const sections: Section[] = [
       { need: 'Bylaws, articles of incorporation, policy documents', status: 'done', how: 'Linked at the top of the documents page.', link: { href: '/members/documents', label: 'Documents' } },
       { need: 'Meeting minutes by committee, searchable by date, committee and content', status: 'done',
         how: 'Minutes from the old site, filterable by committee, with search through the full text.' },
-      { need: 'Adding new minutes', status: 'later',
-        how: 'An admin upload form, like the video one. Not built yet.' },
+      { need: 'Adding new minutes', status: 'done',
+        how: 'Admins paste in the text, and it can be searched right away.', link: { href: '/members/admin/minutes', label: 'Add minutes (admins only)' } },
+    ],
+  },
+  {
+    title: 'Asked for at the December meeting',
+    items: [
+      { need: 'Membership renewal', status: 'later', how: 'Next up, once we know how renewals work today.' },
+      { need: 'Newsletter archive', status: 'later', how: 'To be brought over from the old members site.' },
     ],
   },
   {
     title: '5. Message boards (preferred, not required)',
     items: [
-      { need: 'Topic message boards with notification preferences', status: 'decision',
-        how: 'Recommendation: use an existing hosted service (Google Groups, or a forum service such as Discourse) and link to it from here, instead of building one. Those already handle email digests, replies and per-topic notifications. Which one depends on how members want to use it.' },
+      { need: 'Topic message boards with notification preferences', status: 'dropped',
+        how: 'The committee decided it can live without these for now.' },
     ],
   },
 ];
@@ -89,8 +96,8 @@ const sections: Section[] = [
 const badge: Record<Status, { label: string; cls: string }> = {
   done: { label: 'In the prototype', cls: 'bg-green-100 text-green-800' },
   partial: { label: 'Partly done', cls: 'bg-[var(--hgp-gold-soft)] text-[var(--hgp-gold-ink)]' },
-  decision: { label: 'Needs a decision', cls: 'bg-blue-100 text-blue-800' },
-  later: { label: 'Planned', cls: 'bg-neutral-100 text-neutral-600' },
+  later: { label: 'Planned', cls: 'bg-blue-100 text-blue-800' },
+  dropped: { label: 'Not needed', cls: 'bg-neutral-100 text-neutral-600' },
 };
 const counts = sections.flatMap(s => s.items).reduce((acc, i) => ({ ...acc, [i.status]: (acc[i.status] ?? 0) + 1 }), {} as Record<Status, number>);
 ---

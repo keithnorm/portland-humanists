@@ -4,7 +4,7 @@ import BaseLayout from '../../../layouts/BaseLayout.astro';
 import MembersAdminHeader from '../../../components/MembersAdminHeader.astro';
 import '../../../styles/global.css';
 import { getDirectory } from '../../../lib/membersStore';
-import { initials, photoUrl, sortedContributions, formatDay } from '../../../lib/memberFields';
+import { initials, photoUrl, formatDay } from '../../../lib/memberFields';
 
 const members = (await getDirectory()).slice().sort((a, b) => a.name.localeCompare(b.name));
 const voting = members.filter(m => m.voting).length;
@@ -13,7 +13,7 @@ const lifetime = members.filter(m => m.lifetime).length;
 
 <BaseLayout title="Manage Members - Humanists of Greater Portland">
   <MembersAdminHeader title="Members" current="members"
-    intro="Add, edit or remove members, and set the fields members can't change themselves: join date, voting status and contributions. Every change is logged." />
+    intro="Add, edit or remove members, and set the fields members can't change themselves: join and renewal dates, lifetime and voting status, and contributions. Every change is logged." />
 
   <section class="py-10 bg-white">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -35,13 +35,12 @@ const lifetime = members.filter(m => m.lifetime).length;
               <th class="py-3 pr-4">Joined</th>
               <th class="py-3 pr-4">Voting</th>
               <th class="py-3 pr-4">Lifetime</th>
-              <th class="py-3 pr-4">Last contribution</th>
+              <th class="py-3 pr-4">Last renewed</th>
               <th class="py-3"></th>
             </tr>
           </thead>
           <tbody id="admin-rows">
             {members.map(m => {
-              const last = sortedContributions(m.contributions)[0];
               const photo = photoUrl(m);
               return (
                 <tr class="border-b border-neutral-100 hover:bg-neutral-50" data-search={`${m.name} ${m.email} ${m.city ?? ''}`.toLowerCase()}>
@@ -57,7 +56,7 @@ const lifetime = members.filter(m => m.lifetime).length;
                   <td class="py-2.5 pr-4">{m.memberSince ?? '—'}</td>
                   <td class="py-2.5 pr-4">{m.voting ? 'Yes' : '—'}</td>
                   <td class="py-2.5 pr-4">{m.lifetime ? 'Yes' : '—'}</td>
-                  <td class="py-2.5 pr-4">{last ? `${formatDay(last.date)} · $${last.amount}` : '—'}</td>
+                  <td class="py-2.5 pr-4">{formatDay(m.lastRenewed) || '—'}</td>
                   <td class="py-2.5 text-right"><a href={`/members/admin/member?id=${encodeURIComponent(m.id)}`} class="text-[var(--hgp-primary)] font-semibold hover:underline">Edit</a></td>
                 </tr>
               );

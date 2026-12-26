@@ -21,8 +21,10 @@ export interface MemberRecord {
   state?: string;
   memberSince?: string;
   interests?: string;
-  /** Lifetime member opt-in (RFP: member-editable). */
+  /** Lifetime member (set by admins only; always visible to members). */
   lifetime?: boolean;
+  /** Last renewal, YYYY-MM-DD (set by admins; visible only to the member and admins). */
+  lastRenewed?: string;
   /** Voting member (set by admins only). */
   voting?: boolean;
   /** Contribution history (set by admins; visible only to the member and admins). */
@@ -36,7 +38,8 @@ export interface MemberRecord {
 export interface Contribution {
   /** YYYY-MM-DD */
   date: string;
-  amount: number;
+  /** Optional: the Treasurer keeps the amounts of record. */
+  amount?: number;
   /** e.g. General, Scholarship */
   fund: string;
 }
@@ -49,7 +52,8 @@ export interface ChangeLogEntry {
   byName: string;
   memberId: string;
   memberName: string;
-  action: 'edit' | 'add' | 'remove' | 'video-add' | 'video-edit' | 'video-remove';
+  action: 'edit' | 'add' | 'remove' | 'video-add' | 'video-edit' | 'video-remove'
+    | 'minutes-add' | 'minutes-edit' | 'minutes-remove';
   changes: { field: string; from: string; to: string }[];
 }
 
@@ -152,13 +156,14 @@ export const setSignups = (s: ReadingSignup[]) => writeKey('signups', s);
 export const getVideos = () => readKey<VideoRecord[]>('videos');
 export const getDocuments = () => readKey<DocumentRecord[]>('documents');
 export const setVideos = (v: VideoRecord[]) => writeKey('videos', v);
+export const setDocuments = (d: DocumentRecord[]) => writeKey('documents', d);
 export const getChangeLog = () => readKey<ChangeLogEntry[]>('changelog');
 
 const CHANGELOG_LIMIT = 5000;
 
 /** Append entries to the change log (newest first), skipping empty diffs. */
 export async function logChanges(entries: ChangeLogEntry[]): Promise<void> {
-  const real = entries.filter(e => e.changes.length > 0 || e.action === 'remove' || e.action === 'video-remove');
+  const real = entries.filter(e => e.changes.length > 0 || e.action.endsWith('remove'));
   if (!real.length) return;
   const log = await getChangeLog();
   await writeKey('changelog', [...real.reverse(), ...log].slice(0, CHANGELOG_LIMIT));
@@ -226,4 +231,27 @@ export async function deletePhoto(memberId: string): Promise<void> {
 /** Find the signed-in member's directory record (matched by email). */
 export function findByEmail(directory: MemberRecord[], email: string): MemberRecord | undefined {
   return directory.find(m => m.email?.toLowerCase() === email.toLowerCase());
+}
+
+// ---- Old-site logins (see netlify/functions/auth-bridge.ts) ----
+
+interface BridgeAccount { username: string; email: string; hash: string }
+
+/** Forget a removed member's old-site password. Otherwise the login bridge
+    would create them a new account the next time they used it. */
+export async function removeOldSiteLogin(email: string): Promise<boolean> {
+  const accounts = await readKey<BridgeAccount[]>('auth-bridge');
+  const rest = accounts.filter(a => a.email?.toLowerCase() !== email.toLowerCase());
+  if (rest.length === accounts.length) return false;
+  await writeKey('auth-bridge', rest);
+  return true;
+}
+
+/** Keep the old-site login pointing at the member's current email. */
+export async function changeOldSiteLoginEmail(from: string, to: string): Promise<void> {
+  const accounts = await readKey<BridgeAccount[]>('auth-bridge');
+  const account = accounts.find(a => a.email?.toLowerCase() === from.toLowerCase());
+  if (!account) return;
+  account.email = to.toLowerCase();
+  await writeKey('auth-bridge', accounts);
 }

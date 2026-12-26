@@ -117,3 +117,17 @@
 @media (prefers-reduced-motion: reduce) {
   .site-header, .below-header { transition: none; }
 }
+
+/* Members area: larger small print, darker grays and bigger checkboxes than
+   the public site. Many members read this at arm's length. */
+.members-area {
+  --text-xs: 0.9375rem;
+  --text-sm: 1.0625rem;
+  --text-base: 1.125rem;
+  --color-neutral-400: var(--color-neutral-600, #525252);
+  --color-neutral-500: var(--color-neutral-600, #525252);
+  font-size: 1.125rem;
+}
+.members-area input[type="checkbox"] { width: 1.25rem; height: 1.25rem; flex-shrink: 0; accent-color: var(--hgp-primary); }
+.members-area input:not([type="checkbox"]):not([type="file"]),
+.members-area select { min-height: 3rem; }

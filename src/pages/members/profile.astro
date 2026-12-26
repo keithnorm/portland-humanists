@@ -3,7 +3,7 @@ export const prerender = false;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import '../../styles/global.css';
 import { getDirectory, getChangeLog, findByEmail } from '../../lib/membersStore';
-import { initials, photoUrl, formatMoney, formatDay, formatWhen, sortedContributions, label } from '../../lib/memberFields';
+import { initials, photoUrl, formatAmount, formatDay, formatWhen, sortedContributions, label } from '../../lib/memberFields';
 
 const member = Astro.locals.member!;
 const message = Astro.url.searchParams.get('msg');
@@ -20,7 +20,7 @@ const fields = [
   { key: 'address', label: 'Street address', value: me?.address ?? '' },
   { key: 'city', label: 'City', value: me?.city ?? '' },
   { key: 'state', label: 'State', value: me?.state ?? '' },
-  { key: 'interests', label: 'HGP roles / activities (e.g. committee memberships, duties)', value: me?.interests ?? '' },
+  { key: 'interests', label: 'Your HGP roles or activities, in your own words', value: me?.interests ?? '' },
 ];
 ---
 
@@ -86,13 +86,6 @@ const fields = [
           </div>
         ))}
 
-        <div class="mb-8">
-          <label class="inline-flex items-center gap-2 text-neutral-800 font-medium">
-            <input type="checkbox" name="lifetime" checked={Boolean(me?.lifetime)} class="w-4 h-4" />
-            I'm a lifetime member
-          </label>
-        </div>
-
         <button type="submit"
           class="bg-[var(--hgp-primary)] text-white px-6 py-3 rounded-lg font-semibold hover:bg-[var(--hgp-mid)] transition-colors">
           Save my profile
@@ -108,6 +101,8 @@ const fields = [
         <dl class="grid grid-cols-2 gap-y-3 text-sm max-w-md">
           <dt class="text-neutral-500">Joined</dt><dd class="text-neutral-900">{me?.memberSince || '—'}</dd>
           <dt class="text-neutral-500">Voting member</dt><dd class="text-neutral-900">{me?.voting ? 'Yes' : 'No'}</dd>
+          <dt class="text-neutral-500">Lifetime member</dt><dd class="text-neutral-900">{me?.lifetime ? 'Yes' : 'No'}</dd>
+          <dt class="text-neutral-500">Last renewed</dt><dd class="text-neutral-900">{formatDay(me?.lastRenewed) || '—'}</dd>
         </dl>
 
         <h3 class="text-sm font-semibold text-neutral-900 mt-6 mb-2">Your contributions <span class="font-normal text-neutral-500">(only you and administrators see these)</span></h3>
@@ -120,7 +115,7 @@ const fields = [
                 <tr class="border-b border-neutral-100">
                   <td class="py-2 pr-4 text-neutral-600">{formatDay(c.date)}</td>
                   <td class="py-2 pr-4">{c.fund}</td>
-                  <td class="py-2 text-right font-medium">{formatMoney(c.amount)}</td>
+                  <td class="py-2 text-right font-medium">{formatAmount(c.amount)}</td>
                 </tr>
               ))}
             </tbody>

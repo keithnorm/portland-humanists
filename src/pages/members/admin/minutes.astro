@@ -1,0 +1,79 @@
+---
+export const prerender = false;
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import MembersAdminHeader from '../../../components/MembersAdminHeader.astro';
+import '../../../styles/global.css';
+import { getDocuments } from '../../../lib/membersStore';
+import { formatDay } from '../../../lib/memberFields';
+
+const documents = (await getDocuments()).slice().sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+const committees = [...new Set(documents.map(d => d.committee))].sort();
+
+const id = Astro.url.searchParams.get('id');
+const found = id ? documents.find(d => d.id === id) : undefined;
+if (id && !found) return Astro.redirect('/members/admin/minutes?msg=' + encodeURIComponent('Those minutes were not found.'));
+const input = 'w-full border border-neutral-300 rounded-lg px-3 py-2';
+---
+
+<BaseLayout title="Meeting Minutes - Humanists of Greater Portland">
+  <MembersAdminHeader title={found ? 'Edit minutes' : 'Meeting minutes'} current="minutes"
+    intro={found ? undefined : 'Post minutes for members to read. They appear on the Documents page right away.'} />
+
+  <section class="py-10 bg-white">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+      <form method="POST" action="/api/members/admin/minutes" class="space-y-5">
+        <h2 class="text-2xl font-bold text-neutral-900">{found ? found.title : 'Add minutes'}</h2>
+        <input type="hidden" name="id" value={found?.id ?? ''} />
+        <div class="grid sm:grid-cols-2 gap-5">
+          <div>
+            <label class="block text-sm font-medium text-neutral-700 mb-1" for="committee">Committee or group</label>
+            <input id="committee" name="committee" list="committees" required value={found?.committee ?? ''} class={input} />
+            <datalist id="committees">{committees.map(c => <option value={c} />)}</datalist>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-neutral-700 mb-1" for="date">Meeting date</label>
+            <input id="date" name="date" type="date" required value={found?.date ?? ''} class={input} />
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-neutral-700 mb-1" for="title">Title (optional)</label>
+          <input id="title" name="title" value={found?.title ?? ''} class={input} />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-neutral-700 mb-1" for="text">Minutes</label>
+          <p class="text-neutral-600 mb-2">Copy the text from Word or an email and paste it here.</p>
+          <textarea id="text" name="text" rows="14" required class={input}>{found?.text ?? ''}</textarea>
+        </div>
+        <div class="flex items-center gap-5">
+          <button type="submit" class="bg-[var(--hgp-primary)] text-white px-6 py-3 rounded-lg font-semibold hover:bg-[var(--hgp-mid)]">{found ? 'Save changes' : 'Post minutes'}</button>
+          {found && <a href="/members/admin/minutes" class="text-neutral-600 hover:underline">Cancel</a>}
+        </div>
+      </form>
+
+      {found ? (
+        <form method="POST" action="/api/members/admin/minutes" class="mt-10 pt-6 border-t border-neutral-200" data-confirm={`Remove "${found.title}"? This can't be undone.`}>
+          <input type="hidden" name="id" value={found.id} />
+          <input type="hidden" name="op" value="remove" />
+          <button type="submit" class="border-2 border-red-700 text-red-700 px-5 py-2.5 rounded-lg font-semibold hover:bg-red-50">Remove these minutes</button>
+        </form>
+      ) : (
+        <div class="mt-14 pt-8 border-t border-neutral-200">
+          <h2 class="text-2xl font-bold text-neutral-900 mb-4">Posted minutes ({documents.length})</h2>
+          <ul class="divide-y divide-neutral-200">
+            {documents.map(d => (
+              <li class="py-3 flex items-baseline justify-between gap-4">
+                <span><span class="font-medium text-neutral-900">{formatDay(d.date) || d.title}</span> <span class="text-neutral-600">{d.committee}</span></span>
+                <a href={`/members/admin/minutes?id=${encodeURIComponent(d.id)}`} class="text-[var(--hgp-primary)] font-semibold hover:underline" aria-label={`Edit ${d.title}, ${formatDay(d.date)}`}>Edit</a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  document.querySelectorAll<HTMLFormElement>('form[data-confirm]').forEach(f =>
+    f.addEventListener('submit', e => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }));
+</script>

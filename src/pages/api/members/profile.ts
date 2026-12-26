@@ -9,14 +9,14 @@ export const prerender = false;
 
 const EDITABLE = ['phone', 'address', 'city', 'state', 'interests'] as const;
 /** Fields recorded in the change log for a member's own edits. */
-const LOGGED: (keyof MemberRecord)[] = ['name', ...EDITABLE, 'lifetime', 'hasPhoto', 'hidden'];
+const LOGGED: (keyof MemberRecord)[] = ['name', ...EDITABLE, 'hasPhoto', 'hidden'];
 
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 // Members may edit their own directory entry only; the acting member comes
 // from the session (locals), and the record is matched by session email.
-// Join date, voting status and contributions are admin-only (RFP #1).
+// Join date, renewal, lifetime, voting and contributions are admin-only.
 export const POST: APIRoute = async ({ request, locals, redirect }) => {
   const member = locals.member!;
   const form = await request.formData();
@@ -41,8 +41,6 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
       else delete me[key];
     }
   }
-  if (form.get('lifetime') !== null) me.lifetime = true;
-  else delete me.lifetime;
 
   me.hidden = HIDEABLE.filter(key => form.get(`hide_${key}`) !== null);
   if (me.hidden.length === 0) delete me.hidden;

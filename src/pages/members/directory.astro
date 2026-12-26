@@ -12,8 +12,8 @@ const members = (await getDirectory())
   .map(m => {
     // Respect per-field privacy choices. Members always see their own info,
     // and admins see everything (hidden fields are marked for them).
-    // Contributions are never shown here.
-    const { contributions: _c, ...rest } = m;
+    // Contributions and renewal dates are never shown here.
+    const { contributions: _c, lastRenewed: _r, ...rest } = m;
     if (!m.hidden?.length || viewer.isAdmin || m.email?.toLowerCase() === viewer.email.toLowerCase()) return rest;
     const visible: typeof rest = { ...rest };
     for (const key of m.hidden) delete (visible as Record<string, unknown>)[key];
@@ -44,7 +44,7 @@ const members = (await getDirectory())
         id="member-search"
         type="search"
         placeholder={`Search ${members.length} members by name, city, or HGP role…`}
-        class="w-full md:w-96 border border-neutral-300 rounded-lg px-4 py-2.5 mb-8"
+        class="w-full md:w-[34rem] border border-neutral-300 rounded-lg px-4 py-2.5 mb-8"
       />
 
       <div class="overflow-x-auto">
@@ -67,8 +67,8 @@ const members = (await getDirectory())
                       ? <img src={photoUrl(m)} alt="" loading="lazy" class="w-10 h-10 rounded-full object-cover shrink-0" />
                       : <span class="w-10 h-10 rounded-full bg-[var(--hgp-surface)] text-[var(--hgp-primary)] text-sm font-semibold flex items-center justify-center shrink-0">{initials(m.name)}</span>}
                     <div>
-                      {m.name}{m.lifetime && <span class="ml-2 text-[10px] uppercase tracking-wide bg-[var(--hgp-gold-soft)] text-[var(--hgp-gold-ink)] px-1.5 py-0.5 rounded">Lifetime</span>}
-                      {m.interests && <div class="text-xs text-neutral-500 font-normal">{m.interests}</div>}
+                      {m.name}{m.lifetime && <span class="ml-2 text-xs font-semibold bg-[var(--hgp-gold-soft)] text-[var(--hgp-gold-ink)] px-1.5 py-0.5 rounded">Lifetime</span>}
+                      {m.interests && <div class="text-xs text-neutral-500 font-normal"><span class="italic">Self-described:</span> {m.interests}</div>}
                     </div>
                   </div>
                 </td>

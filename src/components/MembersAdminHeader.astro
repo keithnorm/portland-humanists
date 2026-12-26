@@ -1,10 +1,11 @@
 ---
-interface Props { title: string; intro?: string; current: 'members' | 'videos' | 'log' }
+interface Props { title: string; intro?: string; current: 'members' | 'videos' | 'minutes' | 'log' }
 const { title, intro, current } = Astro.props;
 const message = Astro.url.searchParams.get('msg');
 const tabs = [
   { key: 'members', label: 'Members', href: '/members/admin' },
   { key: 'videos', label: 'Videos', href: '/members/admin/videos' },
+  { key: 'minutes', label: 'Minutes', href: '/members/admin/minutes' },
   { key: 'log', label: 'Change log', href: '/members/admin/log' },
 ];
 ---
@@ -17,7 +18,7 @@ const tabs = [
     <p class="text-xs uppercase tracking-widest text-[var(--hgp-on-primary)] mb-1">Site administration</p>
     <h1 class="text-4xl font-bold mb-2">{title}</h1>
     {intro && <p class="text-[var(--hgp-on-primary)] max-w-2xl">{intro}</p>}
-    <nav class="flex gap-1 mt-8">
+    <nav class="flex flex-wrap gap-1 mt-8">
       {tabs.map(t => (
         <a href={t.href}
           class={`px-4 py-2.5 rounded-t-lg text-sm font-semibold transition-colors ${current === t.key ? 'bg-white text-[var(--hgp-primary)]' : 'text-white/85 hover:bg-white/10'}`}>

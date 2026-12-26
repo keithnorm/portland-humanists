@@ -103,10 +103,10 @@ export const handler: Handler = async (event, context) => {
     // The requester has proven they hold the old password, so a slightly
     // more specific hint here is acceptable and saves a support email.
     if (created.status === 422 && /already|exists|registered/i.test(detail)) {
-      return fail(401, 'This email already has a new account — use "Forgot your password?" below.');
+      return fail(401, 'You already have an account here with a different password. Use "Email me a link" below to choose a new one.');
     }
     if (/password/i.test(detail)) {
-      return fail(401, 'Your old password doesn\'t meet the new minimum length — use "Forgot your password?" below to set a new one.');
+      return fail(401, 'Your old password is too short for the new site. Use "Email me a link" below to choose a new one.');
     }
     return fail(401, 'Invalid login or password');
   }

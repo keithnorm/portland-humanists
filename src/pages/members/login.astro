@@ -19,6 +19,9 @@ if (user) return Astro.redirect(redirectTo);
 
   <section class="py-16 bg-white">
     <div class="max-w-md mx-auto px-4">
+      <p class="mb-6 rounded-lg bg-[var(--hgp-surface)] px-4 py-3 text-neutral-800">
+        <strong>First time here?</strong> Use the same username (or email) and password as the old members site.
+      </p>
       <form id="login-form" data-redirect={redirectTo}>
         <label class="block text-sm font-medium text-neutral-700 mb-1" for="login">Username or email</label>
         <input id="login" name="login" autocomplete="username" required
@@ -26,22 +29,31 @@ if (user) return Astro.redirect(redirectTo);
         <label class="block text-sm font-medium text-neutral-700 mb-1" for="password">Password</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required
           class="w-full border border-neutral-300 rounded-lg px-3 py-2.5 mb-2" />
-        <p class="text-sm text-neutral-500 mb-4">
-          Same username (or email) and password you used on the old members site.
-        </p>
+        <label class="inline-flex items-center gap-2 text-sm text-neutral-700 mb-4 cursor-pointer">
+          <input type="checkbox" id="show-password" /> Show password
+        </label>
         <button type="submit" id="login-submit"
           class="w-full bg-[var(--hgp-primary)] text-white px-6 py-3 rounded-lg font-semibold hover:bg-[var(--hgp-mid)] transition-colors">
           Log in
         </button>
-        <p id="login-error" class="hidden text-sm text-red-600 mt-3"></p>
+        <p id="login-error" role="alert" class="hidden text-red-700 font-medium mt-4"></p>
       </form>
 
-      <div class="border-t border-neutral-200 mt-8 pt-6 text-center">
-        <button id="recovery-btn" class="text-[var(--hgp-primary)] hover:underline text-sm">
-          Forgot your password? / Have an invite?
-        </button>
-        <p class="text-sm text-neutral-500 mt-3">
-          Need help? Contact <a href="mailto:info@portlandhumanists.org" class="text-[var(--hgp-primary)] hover:underline">info@portlandhumanists.org</a>.
+      <div class="border-t border-neutral-200 mt-8 pt-6">
+        <h2 class="text-xl font-bold text-neutral-900 mb-2">Forgot your password, or don't have one?</h2>
+        <p class="text-neutral-600 mb-4">Enter your email address and we'll send you a link to choose a new password.</p>
+        <form id="help-form">
+          <label class="block text-sm font-medium text-neutral-700 mb-1" for="help-email">Email address</label>
+          <input id="help-email" type="email" autocomplete="email" required
+            class="w-full border border-neutral-300 rounded-lg px-3 py-2.5 mb-4" />
+          <button type="submit" id="help-submit"
+            class="w-full border-2 border-[var(--hgp-primary)] text-[var(--hgp-primary)] px-6 py-3 rounded-lg font-semibold hover:bg-[var(--hgp-surface)] transition-colors">
+            Email me a link
+          </button>
+        </form>
+        <p id="help-message" role="status" class="hidden mt-4 rounded-lg bg-[var(--hgp-surface)] px-4 py-3 text-neutral-800"></p>
+        <p class="text-neutral-600 mt-6">
+          Still stuck? Email <a href="mailto:info@portlandhumanists.org" class="text-[var(--hgp-primary)] hover:underline">info@portlandhumanists.org</a>.
         </p>
       </div>
     </div>
@@ -114,5 +126,30 @@ if (user) return Astro.redirect(redirectTo);
     netlifyIdentity.close();
     await establishSession(await user.jwt(), (user as any).token?.refresh_token);
   });
-  document.getElementById('recovery-btn')?.addEventListener('click', () => netlifyIdentity.open());
+
+  document.getElementById('show-password')?.addEventListener('change', (e) => {
+    (document.getElementById('password') as HTMLInputElement).type = (e.target as HTMLInputElement).checked ? 'text' : 'password';
+  });
+
+  const helpBtn = document.getElementById('help-submit') as HTMLButtonElement;
+  const helpMsg = document.getElementById('help-message')!;
+  document.getElementById('help-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const login = (document.getElementById('help-email') as HTMLInputElement).value.trim();
+    helpBtn.disabled = true;
+    helpBtn.textContent = 'Sending…';
+    let message = 'Something went wrong. Please try again in a few minutes.';
+    try {
+      const res = import.meta.env.DEV ? new Response('{}') : await fetch('/.netlify/functions/login-help', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login }),
+      });
+      if (res.ok) {
+        message = `If ${login} is on our member list, an email with a link is on its way. It can take a few minutes. If you don't see it, check your spam or junk folder.`;
+      }
+    } catch { /* keep the error message */ }
+    helpMsg.textContent = message;
+    helpMsg.classList.remove('hidden');
+    helpBtn.disabled = false;
+    helpBtn.textContent = 'Email me a link';
+  });
 </script>

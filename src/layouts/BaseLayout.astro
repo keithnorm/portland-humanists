@@ -90,7 +90,7 @@ const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(`${venueName} $
       <Navigation />
     </header>
 
-    <main>
+    <main class={Astro.url.pathname.startsWith('/members') ? 'members-area' : undefined}>
       <slot />
     </main>
 

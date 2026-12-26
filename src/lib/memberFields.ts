@@ -13,6 +13,11 @@ export const FIELD_LABELS: Record<string, string> = {
   state: 'State',
   interests: 'HGP roles / activities',
   memberSince: 'Joined',
+  lastRenewed: 'Last renewed',
+  login: 'Login',
+  committee: 'Committee',
+  meetingDate: 'Meeting date',
+  text: 'Minutes',
   lifetime: 'Lifetime member',
   voting: 'Voting member',
   contributions: 'Contributions',
@@ -39,6 +44,9 @@ export function photoUrl(m: Pick<MemberRecord, 'id' | 'hasPhoto'>): string | nul
 export function formatMoney(n: number): string {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
 }
+
+/** e.g. "$60.00", or blank when no amount was recorded. */
+export const formatAmount = (n?: number): string => (n === undefined ? '' : formatMoney(n));
 
 export function formatDay(iso?: string): string {
   if (!iso) return '';
