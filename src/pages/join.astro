@@ -101,25 +101,108 @@ const netlifyFieldNames = [...new Set([...fixedFields, ...personalFieldNames, ..
     renderPayPal();
   });
 
-  // Helper: submit form data to Netlify and show thank you
-  async function submitAndThankYou(paypalOrderId) {
-    const formData = new FormData(form);
-    const body = new URLSearchParams({ 'form-name': 'membershipForm', paypalOrderId });
-    for (const [key, val] of formData.entries()) body.append(key, val.toString());
-    await fetch('/', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
-    });
+  const CONTACT_EMAIL = 'info@portlandhumanists.org';
+
+  function showThankYou() {
     const formSection = document.getElementById('membershipFormSection');
     const thankYouSection = document.getElementById('thankYouSection');
     if (formSection) formSection.style.display = 'none';
-    if (thankYouSection) thankYouSection.style.display = 'block';
+    if (thankYouSection) {
+      thankYouSection.style.display = 'block';
+      thankYouSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  // Send the form to Netlify, trying a few times. Resolves to whether it was
+  // actually accepted, so nobody is thanked for details we never received.
+  async function sendDetails(paypalOrderId) {
+    const body = new URLSearchParams({ 'form-name': 'membershipForm', paypalOrderId });
+    for (const [key, val] of new FormData(form).entries()) body.append(key, val.toString());
+    for (const wait of [0, 1500, 4000]) {
+      if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+      try {
+        const res = await fetch('/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: body.toString(),
+          keepalive: true, // still sent if they close the tab right after paying
+        });
+        if (res.ok) return true;
+      } catch { /* offline or interrupted: try again */ }
+    }
+    return false;
+  }
+
+  // Large, plain message in place of the payment step. Built with
+  // textContent, since it repeats what the visitor typed.
+  function showNotice(title, paragraphs, buttons = []) {
+    let box = document.getElementById('joinNotice');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'joinNotice';
+      box.setAttribute('role', 'alert');
+      box.className = 'rounded-xl border-2 border-[var(--hgp-primary)] bg-white p-6 my-6 text-lg text-neutral-900 space-y-4';
+      stage2Content?.after(box);
+    }
+    const heading = document.createElement('h3');
+    heading.className = 'text-2xl font-bold';
+    heading.textContent = title;
+    box.replaceChildren(heading, ...paragraphs.map(text => {
+      const p = document.createElement('p');
+      p.textContent = text;
+      return p;
+    }), ...buttons);
+    box.style.display = 'block';
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function hideNotice() {
+    const box = document.getElementById('joinNotice');
+    if (box) box.style.display = 'none';
+  }
+
+  const buttonClass = 'inline-block bg-[var(--hgp-primary)] text-white px-6 py-3 rounded-lg font-semibold mr-3';
+
+  // Runs once PayPal has taken the money. From here on, nothing may suggest
+  // that the payment failed or invite the person to pay again.
+  async function finishPaid(orderId) {
+    if (stage2Content) stage2Content.style.display = 'none';
+    showNotice('Payment received', ['Thank you! We\'re just sending your details. Please keep this page open for a moment.']);
+    if (await sendDetails(orderId)) {
+      hideNotice();
+      showThankYou();
+      return;
+    }
+
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = buttonClass;
+    retry.textContent = 'Send my details again';
+    retry.addEventListener('click', () => finishPaid(orderId));
+
+    const details = [...new FormData(form).entries()].map(([k, v]) => `${k}: ${v}`).join('\n');
+    const email = document.createElement('a');
+    email.className = 'inline-block py-3 font-semibold text-[var(--hgp-primary)] underline';
+    email.textContent = 'Email us instead';
+    email.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('New membership: my details')}`
+      + `&body=${encodeURIComponent(`I paid by PayPal, but my details didn't go through.\n\nPayment number: ${orderId}\n${details}`)}`;
+
+    showNotice('Your payment went through, but your details didn\'t reach us', [
+      'Please don\'t pay again. Check your internet connection, then press the button below.',
+      `If it still doesn't work, email ${CONTACT_EMAIL} with your name and this payment number: ${orderId}`,
+    ], [retry, email]);
   }
 
   // Complete without payment
-  document.getElementById('completeWithoutPayment')?.addEventListener('click', () => {
-    submitAndThankYou('none');
+  const completeBtn = document.getElementById('completeWithoutPayment');
+  completeBtn?.addEventListener('click', async () => {
+    completeBtn.disabled = true;
+    hideNotice();
+    const sent = await sendDetails('none');
+    completeBtn.disabled = false;
+    if (sent) showThankYou();
+    else showNotice('Your details didn\'t go through', [
+      `Please check your internet connection and try again. If it still doesn't work, email ${CONTACT_EMAIL}.`,
+    ]);
   });
 
   // Render PayPal button (called after stage 1 is complete)
@@ -133,8 +216,9 @@ const netlifyFieldNames = [...new Set([...fixedFields, ...personalFieldNames, ..
     paypalRendered = true;
     window.paypal.Buttons({
       onClick: (_data, actions) => {
+        hideNotice();
         const amount = parseFloat(membershipAmountInput?.value || '0');
-        if (amount <= 0) {
+        if (!(amount > 0)) {
           membershipAmountInput?.setCustomValidity('Please enter an amount greater than $0 to pay via PayPal, or click "Complete Membership" to join without a payment.');
           membershipAmountInput?.reportValidity();
           return actions.reject();
@@ -152,12 +236,27 @@ const netlifyFieldNames = [...new Set([...fixedFields, ...personalFieldNames, ..
         });
       },
       onApprove: async (data, actions) => {
-        await actions.order.capture();
-        await submitAndThankYou(data.orderID);
+        let order;
+        try {
+          order = await actions.order.capture();
+        } catch (err) {
+          // Declined card: PayPal's own window reopens to pick another.
+          if (err?.details?.[0]?.issue === 'INSTRUMENT_DECLINED' || /INSTRUMENT_DECLINED/.test(String(err?.message))) {
+            return actions.restart();
+          }
+          throw err;
+        }
+        if (order?.status && order.status !== 'COMPLETED') throw new Error(`Order ${data.orderID} is ${order.status}`);
+        await finishPaid(data.orderID);
       },
       onError: (err) => {
         console.error('PayPal error', err);
-        alert('Payment failed. Please try again or contact us at info@portlandhumanists.org.');
+        // The connection can also drop after PayPal has taken the money, so
+        // don't promise that it failed.
+        showNotice('We couldn\'t confirm your payment', [
+          `Before trying again, please check your email for a PayPal receipt. If you have one, you've already paid, so just email ${CONTACT_EMAIL} and we'll finish signing you up.`,
+          'A receipt can take a few minutes to arrive. If none comes, you can try again above, or email us and we\'ll check.',
+        ]);
       },
     }).render('#paypal-button-container');
   }
