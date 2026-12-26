@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import {
-  getDirectory, setDirectory, findByEmail, diffRecords, logChanges, savePhoto, deletePhoto,
+  getDirectory, setDirectory, findAllByEmail, diffRecords, logChanges, savePhoto, deletePhoto,
   type MemberRecord,
 } from '../../../lib/membersStore';
 import { HIDEABLE } from '../../../lib/memberFields';
@@ -20,10 +20,15 @@ const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 export const POST: APIRoute = async ({ request, locals, redirect }) => {
   const member = locals.member!;
   const form = await request.formData();
-  const back = (msg: string) => redirect(`/members/profile?msg=${encodeURIComponent(msg)}`, 303);
 
   const directory = await getDirectory();
-  let me = findByEmail(directory, member.email);
+  // Couples can share a login, so the form says whose profile this is. Only
+  // records that belong to this login are ever considered.
+  const mine = findAllByEmail(directory, member.email);
+  const wanted = form.get('id');
+  let me = mine.find(m => m.id === wanted) ?? mine[0];
+  const back = (msg: string) =>
+    redirect(`/members/profile?${mine.length > 1 ? `id=${encodeURIComponent(me!.id)}&` : ''}msg=${encodeURIComponent(msg)}`, 303);
   if (!me) {
     me = { id: `u-${member.id}`, name: member.name, email: member.email };
     directory.push(me);

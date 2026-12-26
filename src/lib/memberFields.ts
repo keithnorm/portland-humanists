@@ -7,6 +7,7 @@ export const HIDEABLE = ['email', 'phone', 'address', 'city', 'state', 'interest
 export const FIELD_LABELS: Record<string, string> = {
   name: 'Name',
   email: 'Email',
+  otherEmails: 'Other login emails',
   phone: 'Phone',
   address: 'Street address',
   city: 'City',

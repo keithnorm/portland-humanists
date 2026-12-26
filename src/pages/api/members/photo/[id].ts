@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { getDirectory, getPhoto, findByEmail } from '../../../../lib/membersStore';
+import { getDirectory, getPhoto, findAllByEmail } from '../../../../lib/membersStore';
 
 export const prerender = false;
 
@@ -13,7 +13,7 @@ export const GET: APIRoute = async ({ params, locals }) => {
   const owner = directory.find(m => m.id === id);
   if (!owner?.hasPhoto) return new Response('Not found', { status: 404 });
 
-  const isSelf = findByEmail(directory, viewer.email)?.id === id;
+  const isSelf = findAllByEmail(directory, viewer.email).some(m => m.id === id);
   if (owner.hidden?.includes('photo') && !isSelf && !viewer.isAdmin) {
     return new Response('Not found', { status: 404 });
   }

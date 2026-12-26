@@ -2,7 +2,7 @@
 export const prerender = false;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import '../../styles/global.css';
-import { getDirectory } from '../../lib/membersStore';
+import { getDirectory, emailsOf } from '../../lib/membersStore';
 import { initials, photoUrl } from '../../lib/memberFields';
 
 const viewer = Astro.locals.member!;
@@ -13,8 +13,8 @@ const members = (await getDirectory())
     // Respect per-field privacy choices. Members always see their own info,
     // and admins see everything (hidden fields are marked for them).
     // Contributions and renewal dates are never shown here.
-    const { contributions: _c, lastRenewed: _r, ...rest } = m;
-    if (!m.hidden?.length || viewer.isAdmin || m.email?.toLowerCase() === viewer.email.toLowerCase()) return rest;
+    const { contributions: _c, lastRenewed: _r, otherEmails: _o, ...rest } = m;
+    if (!m.hidden?.length || viewer.isAdmin || emailsOf(m).includes(viewer.email.toLowerCase())) return rest;
     const visible: typeof rest = { ...rest };
     for (const key of m.hidden) delete (visible as Record<string, unknown>)[key];
     if (m.hidden.includes('photo')) delete visible.hasPhoto;

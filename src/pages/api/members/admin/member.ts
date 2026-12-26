@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import {
   getDirectory, setDirectory, diffRecords, logChanges, deletePhoto,
-  removeOldSiteLogin, changeOldSiteLoginEmail,
+  removeOldSiteLogin, emailsOf, findAllByEmail, changeOldSiteLoginEmail,
   type MemberRecord, type Contribution,
 } from '../../../../lib/membersStore';
 import { HIDEABLE } from '../../../../lib/memberFields';
@@ -11,7 +11,7 @@ import { SESSION_COOKIE } from '../../../../lib/identity';
 export const prerender = false;
 
 const TEXT_FIELDS = ['name', 'email', 'phone', 'address', 'city', 'state', 'interests', 'memberSince'] as const;
-const LOGGED: (keyof MemberRecord)[] = [...TEXT_FIELDS, 'lastRenewed', 'lifetime', 'voting', 'contributions', 'hidden'];
+const LOGGED: (keyof MemberRecord)[] = [...TEXT_FIELDS, 'otherEmails', 'lastRenewed', 'lifetime', 'voting', 'contributions', 'hidden'];
 
 // Admin add / edit / remove of any member record (RFP #1: "Admin is allowed
 // to add/delete/view/edit users"). Every change is written to the change log.
@@ -32,19 +32,22 @@ export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }
     const [gone] = directory.splice(idx, 1);
     const toMember = (msg: string) =>
       redirect(`/members/admin/member?id=${encodeURIComponent(gone.id)}&msg=${encodeURIComponent(msg)}`, 303);
-    if (gone.email?.toLowerCase() === admin.email.toLowerCase()) return toMember("You can't remove yourself.");
+    if (emailsOf(gone).includes(admin.email.toLowerCase())) return toMember("You can't remove yourself.");
 
     // Login first: if that fails, the member stays listed so the admin can
     // retry, rather than vanishing from the list while still able to log in.
-    let note = '';
-    if (gone.email) {
-      const hadOldLogin = await removeOldSiteLogin(gone.email);
-      const result = await memberLogin(url.origin, token, { op: 'remove', email: gone.email });
+    const notes = new Set<string>();
+    for (const address of emailsOf(gone)) {
+      const sharedWith = findAllByEmail(directory, address);
+      if (sharedWith.length) {
+        notes.add(` The login ${address} still works because ${sharedWith[0].name} uses it too.`);
+        continue;
+      }
+      await removeOldSiteLogin(address);
+      const result = await memberLogin(url.origin, token, { op: 'remove', email: address });
       if (!result.ok) return toMember(`Not removed: ${result.error}`);
-      note = result.removed || hadOldLogin || result.login === 'unknown'
-        ? ' They can no longer log in.'
-        : ` No login was found for ${gone.email}, so check whether they log in with a different address.`;
     }
+    const note = notes.size ? [...notes].join('') : ' They can no longer log in.';
     await setDirectory(directory);
     if (gone.hasPhoto) await deletePhoto(gone.id);
     await logChanges([{ at: now, ...by, memberId: gone.id, memberName: gone.name, action: 'remove', changes: [] }]);
@@ -53,7 +56,7 @@ export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }
 
   if (op === 'invite') {
     const target = directory.find(m => m.id === id);
-    if (!target?.email) return redirect('/members/admin?msg=' + encodeURIComponent('Member not found.'), 303);
+    if (!target?.email) return redirect('/members/admin?msg=' + encodeURIComponent('Add an email address for this member first.'), 303);
     const result = await memberLogin(url.origin, token, { op: 'invite', email: target.email, name: target.name });
     const msg = !result.ok ? `Invitation not sent: ${result.error}`
       : result.login === 'active' ? 'They already have a working login.'
@@ -72,16 +75,24 @@ export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }
   const email = String(form.get('email') ?? '').trim().toLowerCase();
   const back = (msg: string) =>
     redirect(`/members/admin/member${isNew ? '' : `?id=${encodeURIComponent(id)}`}${isNew ? '?' : '&'}msg=${encodeURIComponent(msg)}`, 303);
-  if (!name || !email) return back('Name and email are required.');
-  if (directory.some(m => m.email?.toLowerCase() === email && m.id !== id)) {
-    return back('Another member already uses that email.');
-  }
+  if (!name) return back('Not saved: a name is required.');
+  // A few long-time members have no email. That's fine, but they can't log in.
+  if (!email && rec?.email) return back('Not saved: please keep an email address for this member.');
+  if (email && !/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(email)) return back('Not saved: please enter one valid email address. Extra addresses go in "Other login emails".');
+  const otherEmails = [...new Set(String(form.get('otherEmails') ?? '').toLowerCase().split(/[\s,;]+/)
+    .filter(e => e.includes('@') && e !== email))].slice(0, 5);
+  // Couples often share an address, so this is allowed, but worth pointing out.
+  const shares = !email ? [] : findAllByEmail(directory, email).filter(m => m.id !== id).map(m => m.name);
 
   // A login is matched to its member by email, so they have to move together.
-  if (rec?.email && rec.email.toLowerCase() !== email) {
-    const result = await memberLogin(url.origin, token, { op: 'email', email: rec.email, newEmail: email });
+  // Leave a login alone if someone else shares it, or if this member keeps it.
+  const oldEmail = rec?.email?.trim().toLowerCase();
+  if (oldEmail && oldEmail !== email && !otherEmails.includes(oldEmail)
+    && !shares.length && !emailsOf(rec!).includes(email)
+    && !findAllByEmail(directory, oldEmail).some(m => m.id !== id)) {
+    const result = await memberLogin(url.origin, token, { op: 'email', email: oldEmail, newEmail: email });
     if (!result.ok) return back(`Not saved: ${result.error}`);
-    await changeOldSiteLoginEmail(rec.email, email);
+    await changeOldSiteLoginEmail(oldEmail, email);
   }
 
   if (!rec) {
@@ -95,6 +106,8 @@ export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }
     if (value) (rec as unknown as Record<string, string>)[key] = key === 'email' ? value.toLowerCase() : value;
     else if (key !== 'name' && key !== 'email') delete rec[key];
   }
+  if (otherEmails.length) rec.otherEmails = otherEmails;
+  else delete rec.otherEmails;
   const renewed = String(form.get('lastRenewed') ?? '').trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(renewed)) rec.lastRenewed = renewed;
   else delete rec.lastRenewed;
@@ -130,7 +143,9 @@ export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }
   }]);
 
   let msg = isNew ? `Added ${rec.name}.` : 'Saved.';
-  if (isNew && form.get('invite') !== null) {
+  if (shares.length) msg += ` They share a login with ${shares.join(' and ')}.`;
+  if (isNew && !email) msg += ' Without an email address they can\'t log in.';
+  else if (isNew && form.get('invite') !== null) {
     const result = await memberLogin(url.origin, token, { op: 'invite', email: rec.email, name: rec.name });
     msg += !result.ok ? ` The login invitation wasn't sent (${result.error}) Use "Send login invitation" below to retry.`
       : result.login === 'active' ? ' They already have a working login.'

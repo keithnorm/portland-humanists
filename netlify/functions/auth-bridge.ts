@@ -84,8 +84,8 @@ export const handler: Handler = async (event, context) => {
   }
 
   // Old credentials are good: create the Identity account with them.
-  const directory = ((await store.get('directory', { type: 'json' })) ?? []) as { name: string; email?: string }[];
-  const fullName = directory.find(m => m.email?.toLowerCase() === account.email)?.name || account.username;
+  const directory = ((await store.get('directory', { type: 'json' })) ?? []) as { name: string; email?: string; otherEmails?: string[] }[];
+  const fullName = directory.find(m => [m.email, ...(m.otherEmails ?? [])].some(e => e?.toLowerCase() === account.email))?.name || account.username;
 
   const created = await fetch(`${identity.url}/admin/users`, {
     method: 'POST',

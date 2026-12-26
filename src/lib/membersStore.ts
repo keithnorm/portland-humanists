@@ -15,6 +15,8 @@ export interface MemberRecord {
   id: string;
   name: string;
   email: string;
+  /** Other addresses they log in with (couples often share one of these too). */
+  otherEmails?: string[];
   phone?: string;
   address?: string;
   city?: string;
@@ -228,10 +230,19 @@ export async function deletePhoto(memberId: string): Promise<void> {
   }
 }
 
-/** Find the signed-in member's directory record (matched by email). */
-export function findByEmail(directory: MemberRecord[], email: string): MemberRecord | undefined {
-  return directory.find(m => m.email?.toLowerCase() === email.toLowerCase());
+/** Every address that identifies a member, lowercased, main one first. */
+export function emailsOf(m: Pick<MemberRecord, 'email' | 'otherEmails'>): string[] {
+  return [...new Set([m.email, ...(m.otherEmails ?? [])].filter(Boolean).map(e => e!.trim().toLowerCase()))];
 }
+
+/** All records a login belongs to. Couples often share one email address, so
+    this can be more than one person. Main-address matches come first. */
+export function findAllByEmail(directory: MemberRecord[], email: string): MemberRecord[] {
+  const e = email.trim().toLowerCase();
+  return directory.filter(m => emailsOf(m).includes(e))
+    .sort((a, b) => Number(emailsOf(b)[0] === e) - Number(emailsOf(a)[0] === e));
+}
+export const findByEmail = (directory: MemberRecord[], email: string) => findAllByEmail(directory, email)[0];
 
 // ---- Old-site logins (see netlify/functions/auth-bridge.ts) ----
 

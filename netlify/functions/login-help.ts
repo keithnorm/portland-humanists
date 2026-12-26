@@ -39,7 +39,7 @@ export const handler: Handler = async (event, context) => {
   try {
     const store = getStore('members-data');
     const accounts = ((await store.get('auth-bridge', { type: 'json' })) ?? []) as { username: string; email: string }[];
-    const directory = ((await store.get('directory', { type: 'json' })) ?? []) as { name: string; email?: string }[];
+    const directory = ((await store.get('directory', { type: 'json' })) ?? []) as { name: string; email?: string; otherEmails?: string[] }[];
     const old = accounts.find(a => a.email?.toLowerCase() === login || a.username?.toLowerCase() === login);
     const email = login.includes('@') ? login : old?.email?.toLowerCase();
     if (!email) return json(200, { ok: true });
@@ -60,7 +60,7 @@ export const handler: Handler = async (event, context) => {
 
     // Members without a working account get an invitation. Identity refuses to
     // invite someone who already has one, and those people get a reset instead.
-    const member = directory.find(m => m.email?.toLowerCase() === email);
+    const member = directory.find(m => [m.email, ...(m.otherEmails ?? [])].some(e => e?.toLowerCase() === email));
     if (member || old) {
       const invite = await post('/invite', { email, data: { full_name: member?.name ?? old!.username } }, true);
       if (invite.ok) return json(200, { ok: true });

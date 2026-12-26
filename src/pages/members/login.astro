@@ -20,7 +20,8 @@ if (user) return Astro.redirect(redirectTo);
   <section class="py-16 bg-white">
     <div class="max-w-md mx-auto px-4">
       <p class="mb-6 rounded-lg bg-[var(--hgp-surface)] px-4 py-3 text-neutral-800">
-        <strong>First time here?</strong> Use the same username (or email) and password as the old members site.
+        <strong>First time here?</strong> If you had a password on the old members site, use it below.
+        If you didn't, or you've forgotten it, <a href="#get-link" class="font-semibold text-[var(--hgp-primary)] underline">we'll email you a link</a> instead.
       </p>
       <form id="login-form" data-redirect={redirectTo}>
         <label class="block text-sm font-medium text-neutral-700 mb-1" for="login">Username or email</label>
@@ -40,7 +41,7 @@ if (user) return Astro.redirect(redirectTo);
       </form>
 
       <div class="border-t border-neutral-200 mt-8 pt-6">
-        <h2 class="text-xl font-bold text-neutral-900 mb-2">Forgot your password, or don't have one?</h2>
+        <h2 id="get-link" class="text-xl font-bold text-neutral-900 mb-2 scroll-mt-28">Forgot your password, or don't have one?</h2>
         <p class="text-neutral-600 mb-4">Enter your email address and we'll send you a link to choose a new password.</p>
         <form id="help-form">
           <label class="block text-sm font-medium text-neutral-700 mb-1" for="help-email">Email address</label>
