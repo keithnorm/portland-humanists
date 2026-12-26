@@ -19,6 +19,7 @@ export const FIELD_LABELS: Record<string, string> = {
   login: 'Login',
   committee: 'Committee',
   meetingDate: 'Meeting date',
+  file: 'File',
   text: 'Minutes',
   lifetime: 'Lifetime member',
   voting: 'Voting member',
@@ -67,6 +68,19 @@ export function formatWhen(iso: string): string {
 export function sortedContributions(list?: Contribution[]): Contribution[] {
   return (list ?? []).slice().sort((a, b) => b.date.localeCompare(a.date));
 }
+
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** e.g. "November 2022", or "November 2022 (Extra issue)". */
+export function newsletterTitle(n: { month: string; note?: string }): string {
+  const [year, month] = n.month.split('-');
+  return `${MONTHS[Number(month) - 1]} ${year}${n.note ? ` (${n.note})` : ''}`;
+}
+
+export const RENEWAL_TYPES: Record<string, string> = { individual: 'Individual', joint: 'Joint', limited: 'Limited income' };
+
+/** Today's date in Portland, YYYY-MM-DD. */
+export const pacificDay = (d = new Date()): string => d.toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
 
 /** The link an admin would paste for a library video (for the edit form). */
 export function videoLink(v: { youtubeId?: string; vimeoId?: string; vimeoHash?: string }): string {

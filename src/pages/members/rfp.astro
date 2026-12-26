@@ -80,8 +80,10 @@ const sections: Section[] = [
   {
     title: 'Asked for at the December meeting',
     items: [
-      { need: 'Membership renewal', status: 'later', how: 'Next up, once we know how renewals work today.' },
-      { need: 'Newsletter archive', status: 'later', how: 'To be brought over from the old members site.' },
+      { need: 'Membership renewal', status: 'done',
+        how: 'Members renew and pay by PayPal. An admin checks the payment and confirms, which sets the renewal date.', link: { href: '/members/renew', label: 'Renew' } },
+      { need: 'Newsletter archive', status: 'done',
+        how: 'Every issue since May 2013. Admins add new ones by uploading the PDF.', link: { href: '/members/newsletters', label: 'Newsletters' } },
     ],
   },
   {

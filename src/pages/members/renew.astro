@@ -1,0 +1,220 @@
+---
+export const prerender = false;
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/global.css';
+import { getDirectory, getRenewals, findAllByEmail } from '../../lib/membersStore';
+import { formatDay, formatMoney, pacificDay } from '../../lib/memberFields';
+
+const viewer = Astro.locals.member!;
+const paypalClientId = import.meta.env.PUBLIC_PAYPAL_CLIENT_ID ?? '';
+const mine = findAllByEmail(await getDirectory(), viewer.email);
+const me = mine.find(m => m.id === Astro.url.searchParams.get('id')) ?? mine[0];
+const pending = me && (await getRenewals()).find(r => r.status === 'pending' && r.memberIds.includes(me.id));
+const input = 'w-full border border-neutral-300 rounded-lg px-4 py-3';
+const types = [
+  { key: 'individual', name: 'Individual', detail: '$50 to $250 suggested', amount: '50' },
+  { key: 'joint', name: 'Joint, for couples', detail: '$90 to $300 suggested', amount: '90' },
+  { key: 'limited', name: 'Limited income', detail: 'Pay what you can, or nothing', amount: '' },
+];
+---
+
+<BaseLayout title="Renew My Membership - Humanists of Greater Portland">
+  <section class="hgp-cta text-white py-12">
+    <div class="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
+      <a href="/members" class="inline-flex items-center gap-2 text-[var(--hgp-on-primary)] hover:text-white mb-4 transition-colors">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
+        Members Area
+      </a>
+      <h1 class="text-4xl font-bold mb-2">Renew My Membership</h1>
+      {me?.lastRenewed && <p class="text-[var(--hgp-on-primary)]">You last renewed on {formatDay(me.lastRenewed)}.</p>}
+    </div>
+  </section>
+
+  <section class="py-12 bg-white">
+    <div class="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 text-lg">
+      {mine.length > 1 && (
+        <div class="mb-8 rounded-lg bg-[var(--hgp-surface)] px-5 py-4">
+          <p class="font-semibold text-neutral-900 mb-3">{mine.length} members share this login. Who is renewing?</p>
+          <div class="flex flex-wrap gap-3">
+            {mine.map(m => (
+              <a href={`/members/renew?id=${encodeURIComponent(m.id)}`} aria-current={m === me ? 'page' : undefined}
+                class={`px-4 py-2 rounded-lg font-semibold border-2 border-[var(--hgp-primary)] ${m === me ? 'bg-[var(--hgp-primary)] text-white' : 'text-[var(--hgp-primary)]'}`}>{m.name}</a>
+            ))}
+          </div>
+          <p class="text-neutral-600 mt-3">For a joint membership, either of you can renew for both.</p>
+        </div>
+      )}
+
+      {!me ? (
+        <p>We couldn't find your member record. Please email <a href="mailto:info@portlandhumanists.org" class="text-[var(--hgp-primary)] underline">info@portlandhumanists.org</a>.</p>
+      ) : pending ? (
+        <div class="rounded-xl border-2 border-[var(--hgp-primary)] p-6 space-y-3">
+          <h2 class="text-2xl font-bold text-neutral-900">Thank you, we have your renewal</h2>
+          <p>Received {formatDay(pacificDay(new Date(pending.at)))}{pending.amount > 0 && `, with a payment of ${formatMoney(pending.amount)}`}. There's nothing more to do.</p>
+          <p class="text-neutral-600">Someone from HGP will confirm it, and your new renewal date will show on <a href={`/members/profile?id=${encodeURIComponent(me.id)}`} class="text-[var(--hgp-primary)] underline">My Profile</a>.</p>
+          {pending.paypalOrderId && <p class="text-neutral-600">Payment number: {pending.paypalOrderId}</p>}
+        </div>
+      ) : me.lifetime ? (
+        <div class="rounded-xl bg-[var(--hgp-surface)] p-6 space-y-3">
+          <h2 class="text-2xl font-bold text-neutral-900">You're a lifetime member</h2>
+          <p>You never need to renew. Thank you for your support!</p>
+          <p>If you'd like to give, you can <a href="/contribute" class="text-[var(--hgp-primary)] underline">make a donation</a> any time.</p>
+        </div>
+      ) : (
+        <form id="renew-form" data-paypal={paypalClientId} class="space-y-8">
+          <input type="hidden" name="memberId" value={me.id} />
+          <fieldset>
+            <legend class="text-xl font-bold text-neutral-900 mb-3">Type of membership</legend>
+            <div class="space-y-3">
+              {types.map((t, i) => (
+                <label class="flex items-start gap-3 rounded-lg border border-neutral-300 px-4 py-3 cursor-pointer has-[:checked]:border-[var(--hgp-primary)] has-[:checked]:bg-[var(--hgp-surface)]">
+                  <input type="radio" name="type" value={t.key} data-amount={t.amount} checked={i === 0} class="mt-1.5" />
+                  <span><span class="block font-semibold text-neutral-900">{t.name}</span><span class="text-neutral-600">{t.detail}</span></span>
+                </label>
+              ))}
+            </div>
+            {mine.length !== 2 && (
+              <div id="partner" class="mt-4" hidden>
+                <label for="partnerName" class="block font-semibold text-neutral-900 mb-1">The other member's name</label>
+                <input id="partnerName" name="partnerName" maxlength="100" class={input} />
+              </div>
+            )}
+          </fieldset>
+
+          <div>
+            <label for="amount" class="block text-xl font-bold text-neutral-900 mb-1">Amount</label>
+            <p class="text-neutral-600 mb-3">All payments are tax-deductible donations. You can change this to any amount.</p>
+            <div class="flex items-center gap-2">
+              <span aria-hidden="true">$</span>
+              <input id="amount" name="amount" type="number" inputmode="decimal" min="0" step="0.01" value="50" class={`${input} max-w-40`} />
+            </div>
+          </div>
+
+          <div id="pay">
+            <p class="mb-4">Pay with a PayPal account or a debit or credit card. Your renewal is sent when the payment finishes.</p>
+            <div id="paypal-buttons"></div>
+            {!paypalClientId && <p class="text-neutral-600">Online payment isn't set up on this copy of the site.</p>}
+          </div>
+          <button id="free" type="submit" hidden class="w-full bg-[var(--hgp-primary)] text-white px-6 py-4 rounded-lg font-semibold hover:bg-[var(--hgp-mid)] disabled:opacity-60">Renew without a payment</button>
+        </form>
+      )}
+      <div id="renew-notice" role="alert" hidden class="mt-8 rounded-xl border-2 border-[var(--hgp-primary)] p-6 space-y-4"></div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  const CONTACT = 'info@portlandhumanists.org';
+  const form = document.getElementById('renew-form') as HTMLFormElement | null;
+  const notice = document.getElementById('renew-notice')!;
+  const requestId = crypto.randomUUID();
+
+  function show(title: string, paragraphs: string[], ...extra: HTMLElement[]) {
+    const h = document.createElement('h2');
+    h.className = 'text-2xl font-bold text-neutral-900';
+    h.textContent = title;
+    notice.replaceChildren(h, ...paragraphs.map(t => Object.assign(document.createElement('p'), { textContent: t })), ...extra);
+    notice.hidden = false;
+    notice.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  if (form) {
+    const amount = document.getElementById('amount') as HTMLInputElement;
+    const pay = document.getElementById('pay')!;
+    const free = document.getElementById('free') as HTMLButtonElement;
+    const partner = document.getElementById('partner');
+    const value = () => Number(amount.value || 0);
+
+    const refresh = () => {
+      const type = (form.elements.namedItem('type') as RadioNodeList).value;
+      if (partner) partner.hidden = type !== 'joint';
+      pay.hidden = !(value() > 0);
+      free.hidden = value() > 0;
+    };
+    form.querySelectorAll<HTMLInputElement>('input[name="type"]').forEach(r => r.addEventListener('change', () => {
+      amount.value = r.dataset.amount ?? '';
+      refresh();
+    }));
+    amount.addEventListener('input', refresh);
+    refresh();
+
+    // Tries a few times. True only once the site has saved the renewal.
+    const send = async (orderId: string, paid: string) => {
+      const body = new FormData(form);
+      body.set('paypalOrderId', orderId);
+      body.set('requestId', requestId);
+      body.set('amount', paid);
+      for (const wait of [0, 1500, 4000]) {
+        if (wait) await new Promise(r => setTimeout(r, wait));
+        try {
+          if ((await fetch('/api/members/renew', { method: 'POST', body, keepalive: true })).ok) return true;
+        } catch { /* offline or interrupted: try again */ }
+      }
+      return false;
+    };
+    const done = () => { window.location.href = `/members/renew?id=${encodeURIComponent(String(new FormData(form).get('memberId')))}`; };
+
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (value() > 0) return; // Enter key: the PayPal button does the paying
+      free.disabled = true;
+      notice.hidden = true;
+      if (await send('', '0')) return done();
+      free.disabled = false;
+      show('Your renewal didn\'t go through', [`Please check your internet connection and try again. If it still doesn't work, email ${CONTACT}.`]);
+    });
+
+    // PayPal has the money. Nothing after this may suggest paying again.
+    const finishPaid = async (orderId: string, paid: string): Promise<void> => {
+      form.hidden = true;
+      show('Payment received', ['Thank you! We\'re saving your renewal. Please keep this page open for a moment.']);
+      if (await send(orderId, paid)) return done();
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'bg-[var(--hgp-primary)] text-white px-6 py-3 rounded-lg font-semibold';
+      retry.textContent = 'Try saving it again';
+      retry.addEventListener('click', () => finishPaid(orderId, paid));
+      show('Your payment went through, but we couldn\'t save your renewal', [
+        'Please don\'t pay again. Check your internet connection, then press the button below.',
+        `If it still doesn't work, email ${CONTACT} with your name and this payment number: ${orderId}`,
+      ], retry);
+    };
+
+    const renderPayPal = () => {
+      const paypal = (window as any).paypal;
+      if (!paypal) return void setTimeout(renderPayPal, 200);
+      let paid = '';
+      paypal.Buttons({
+        onClick: () => { notice.hidden = true; },
+        createOrder: (_: unknown, actions: any) => {
+          paid = value().toFixed(2);
+          return actions.order.create({ purchase_units: [{ description: 'HGP Membership Renewal', amount: { value: paid } }] });
+        },
+        onApprove: async (data: { orderID: string }, actions: any) => {
+          let order;
+          try {
+            order = await actions.order.capture();
+          } catch (err: any) {
+            if (err?.details?.[0]?.issue === 'INSTRUMENT_DECLINED' || /INSTRUMENT_DECLINED/.test(String(err?.message))) return actions.restart();
+            throw err;
+          }
+          if (order?.status && order.status !== 'COMPLETED') throw new Error(`Order ${data.orderID} is ${order.status}`);
+          await finishPaid(data.orderID, paid);
+        },
+        onError: (err: unknown) => {
+          console.error('PayPal error', err);
+          show('We couldn\'t confirm your payment', [
+            `Before trying again, please check your email for a PayPal receipt. If you have one, you've already paid, so just email ${CONTACT} and we'll finish your renewal.`,
+            'A receipt can take a few minutes to arrive. If none comes, you can try again above, or email us and we\'ll check.',
+          ]);
+        },
+      }).render('#paypal-buttons');
+    };
+    if (form.dataset.paypal) {
+      const sdk = document.createElement('script');
+      sdk.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(form.dataset.paypal)}&currency=USD&intent=capture`;
+      document.head.appendChild(sdk);
+    }
+    renderPayPal();
+  }
+</script>

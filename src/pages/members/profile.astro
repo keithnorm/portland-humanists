@@ -122,7 +122,7 @@ const fields = [
           <dt class="text-neutral-500">Joined</dt><dd class="text-neutral-900">{me?.memberSince || '—'}</dd>
           <dt class="text-neutral-500">Voting member</dt><dd class="text-neutral-900">{me?.voting ? 'Yes' : 'No'}</dd>
           <dt class="text-neutral-500">Lifetime member</dt><dd class="text-neutral-900">{me?.lifetime ? 'Yes' : 'No'}</dd>
-          <dt class="text-neutral-500">Last renewed</dt><dd class="text-neutral-900">{formatDay(me?.lastRenewed) || '—'}</dd>
+          <dt class="text-neutral-500">Last renewed</dt><dd class="text-neutral-900">{formatDay(me?.lastRenewed) || '—'}{me && !me.lifetime && <a href={`/members/renew?id=${encodeURIComponent(me.id)}`} class="ml-3 font-semibold text-[var(--hgp-primary)] underline underline-offset-4">Renew</a>}</dd>
         </dl>
 
         <h3 class="text-sm font-semibold text-neutral-900 mt-6 mb-2">Your contributions <span class="font-normal text-neutral-500">(only you and administrators see these)</span></h3>

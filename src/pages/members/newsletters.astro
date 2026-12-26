@@ -1,0 +1,60 @@
+---
+export const prerender = false;
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/global.css';
+import { getNewsletters } from '../../lib/membersStore';
+import { newsletterTitle } from '../../lib/memberFields';
+
+const issues = (await getNewsletters()).slice()
+  .sort((a, b) => b.month.localeCompare(a.month) || (a.note ?? '').localeCompare(b.note ?? ''));
+const latest = issues[0];
+const years = [...new Set(issues.map(n => n.month.slice(0, 4)))];
+const url = (id: string) => `/api/members/newsletter/${encodeURIComponent(id)}`;
+---
+
+<BaseLayout title="Newsletters - Humanists of Greater Portland">
+  <section class="hgp-cta text-white py-12">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      <a href="/members" class="inline-flex items-center gap-2 text-[var(--hgp-on-primary)] hover:text-white mb-4 transition-colors">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
+        Members Area
+      </a>
+      <h1 class="text-4xl font-bold mb-2">Newsletters</h1>
+      <p class="text-[var(--hgp-on-primary)]">Click an issue to read it. Each one opens in a new tab.</p>
+    </div>
+  </section>
+
+  <section class="py-12 bg-white">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      {Astro.locals.member?.isAdmin && <p class="mb-6"><a href="/members/admin/newsletters" class="font-semibold text-[var(--hgp-primary)] hover:underline">Add a newsletter →</a></p>}
+      {!latest ? <p class="text-neutral-600">No newsletters have been added yet.</p> : (
+        <>
+          <div class="rounded-xl bg-[var(--hgp-surface)] p-6 mb-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <p class="text-neutral-600">Latest issue</p>
+              <h2 class="text-2xl font-bold text-neutral-900">{newsletterTitle(latest)}</h2>
+            </div>
+            <a href={url(latest.id)} target="_blank" rel="noopener" class="text-center bg-[var(--hgp-primary)] text-white px-6 py-3 rounded-lg font-semibold hover:bg-[var(--hgp-mid)]">Read it</a>
+          </div>
+
+          <h2 class="text-2xl font-bold text-neutral-900 mb-4">Past issues</h2>
+          <div class="space-y-3">
+            {years.map((year, i) => (
+              <details class="rounded-lg bg-neutral-50 group" open={i === 0}>
+                <summary class="cursor-pointer list-none px-5 py-4 flex items-center gap-3 text-xl font-semibold text-neutral-900">
+                  <svg class="w-5 h-5 text-neutral-500 group-open:rotate-90 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+                  {year}
+                </summary>
+                <ul class="px-5 pb-5 grid sm:grid-cols-2 md:grid-cols-3 gap-x-6">
+                  {issues.filter(n => n.month.startsWith(year)).map(n => (
+                    <li><a href={url(n.id)} target="_blank" rel="noopener" class="inline-block py-2 text-[var(--hgp-primary)] underline underline-offset-4">{newsletterTitle(n)}</a></li>
+                  ))}
+                </ul>
+              </details>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  </section>
+</BaseLayout>

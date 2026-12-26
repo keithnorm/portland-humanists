@@ -2,9 +2,12 @@
 export const prerender = false;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import '../../styles/global.css';
+import { getRenewals } from '../../lib/membersStore';
 
 const member = Astro.locals.member!;
 const message = Astro.url.searchParams.get('msg');
+
+const waiting = member.isAdmin ? (await getRenewals()).filter(r => r.status === 'pending').length : 0;
 
 const features = [
   {
@@ -38,6 +41,18 @@ const features = [
     icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
   },
   {
+    href: '/members/newsletters',
+    title: 'Newsletters',
+    description: 'The latest issue, and every past issue back to 2013.',
+    icon: 'M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z',
+  },
+  {
+    href: '/members/renew',
+    title: 'Renew My Membership',
+    description: 'Renew for another year and pay online.',
+    icon: 'M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15',
+  },
+  {
     href: '/members/profile',
     title: 'My Profile',
     description: 'Update your contact info and choose what other members can see.',
@@ -46,18 +61,11 @@ const features = [
   ...(member.isAdmin ? [{
     href: '/members/admin',
     title: 'Site Administration',
-    description: 'Add, edit or remove members, videos and meeting minutes, and see who changed what.',
+    description: 'Manage members, renewals, videos, minutes and newsletters, and see who changed what.',
     icon: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065zM15 12a3 3 0 11-6 0 3 3 0 016 0z',
   }] : []),
 ];
 
-// Sections from the old members site, shown as placeholders so the
-// committee can see where they would land in a rebuilt members area.
-const comingSoon = [
-  'Membership renewal',
-  'Newsletter & archive',
-  'Photo gallery',
-];
 ---
 
 <BaseLayout title="Members - Humanists of Greater Portland">
@@ -76,6 +84,11 @@ const comingSoon = [
       {message && (
         <div class="mb-8 bg-[var(--hgp-gold-soft)] border border-[var(--hgp-gold)]/40 text-neutral-800 rounded-lg px-4 py-3">{message}</div>
       )}
+      {waiting > 0 && (
+        <a href="/members/admin/renewals" class="block mb-8 rounded-lg bg-[var(--hgp-gold-soft)] border border-[var(--hgp-gold)]/40 px-5 py-4 font-semibold text-neutral-900 hover:underline">
+          {waiting === 1 ? '1 renewal is' : `${waiting} renewals are`} waiting for an administrator to confirm →
+        </a>
+      )}
       <a href="/members/rfp" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-10 rounded-xl border-2 border-dashed border-[var(--hgp-primary)]/30 bg-[var(--hgp-surface)] px-6 py-5 hover:border-[var(--hgp-primary)]/60 transition-colors">
         <span>
           <span class="block font-bold text-neutral-900">Reviewing this for the Communication Committee?</span>
@@ -93,18 +106,6 @@ const comingSoon = [
             <p class="text-neutral-600">{f.description}</p>
           </a>
         ))}
-      </div>
-
-      <div class="mt-16">
-        <h2 class="text-lg font-bold text-neutral-900 mb-4">Coming later</h2>
-        <p class="text-neutral-600 mb-4 text-sm">
-          These sections exist on the old members site and can be migrated here over time:
-        </p>
-        <div class="flex flex-wrap gap-2">
-          {comingSoon.map(label => (
-            <span class="bg-neutral-100 text-neutral-500 text-sm px-3 py-1.5 rounded-full">{label}</span>
-          ))}
-        </div>
       </div>
     </div>
   </section>

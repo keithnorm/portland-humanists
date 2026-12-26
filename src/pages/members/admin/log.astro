@@ -15,13 +15,15 @@ const verb: Record<string, string> = {
   edit: 'edited', add: 'added', remove: 'removed',
   'video-add': 'added video', 'video-edit': 'edited video', 'video-remove': 'removed video',
   'minutes-add': 'added minutes', 'minutes-edit': 'edited minutes', 'minutes-remove': 'removed minutes',
+  'newsletter-add': 'added newsletter', 'newsletter-edit': 'replaced newsletter', 'newsletter-remove': 'removed newsletter',
+  'renewal-remove': 'dismissed a renewal from',
 };
-const notMember = (a: string) => a.startsWith('video') || a.startsWith('minutes');
+const notMember = (a: string) => a.startsWith('video') || a.startsWith('minutes') || a.startsWith('newsletter');
 ---
 
 <BaseLayout title="Change Log - Humanists of Greater Portland">
   <MembersAdminHeader title="Change log" current="log"
-    intro="Every change to a member record, library video or set of minutes: who made it, when, and what changed. Members' own profile edits are included." />
+    intro="Every change to a member record, library video, newsletter or set of minutes: who made it, when, and what changed. Members' own profile edits are included." />
 
   <section class="py-10 bg-white">
     <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">

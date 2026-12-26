@@ -56,7 +56,8 @@ export interface ChangeLogEntry {
   memberId: string;
   memberName: string;
   action: 'edit' | 'add' | 'remove' | 'video-add' | 'video-edit' | 'video-remove'
-    | 'minutes-add' | 'minutes-edit' | 'minutes-remove';
+    | 'minutes-add' | 'minutes-edit' | 'minutes-remove'
+    | 'newsletter-add' | 'newsletter-edit' | 'newsletter-remove' | 'renewal-remove';
   changes: { field: string; from: string; to: string }[];
 }
 
@@ -91,6 +92,33 @@ export interface DocumentRecord {
   text: string;
 }
 
+export interface NewsletterRecord {
+  id: string;
+  /** Month of issue, YYYY-MM. */
+  month: string;
+  /** Set only when there's more to say than the month, e.g. "Extra issue". */
+  note?: string;
+}
+
+export interface RenewalRecord {
+  /** The PayPal order number, or free-<uuid> when nothing was paid. */
+  id: string;
+  at: string;
+  /** Who it covers. The first is the member who renewed. */
+  memberIds: string[];
+  memberName: string;
+  email: string;
+  type: 'individual' | 'joint' | 'limited';
+  /** As reported by the browser. An admin checks it against PayPal. */
+  amount: number;
+  paypalOrderId?: string;
+  /** Joint renewals: the other person, as typed. */
+  partnerName?: string;
+  status: 'pending' | 'confirmed' | 'dismissed';
+  handledBy?: string;
+  handledAt?: string;
+}
+
 const STORE_NAME = 'members-data';
 const LOCAL_DIR = '.data';
 
@@ -105,6 +133,7 @@ const SEEDS: Record<string, unknown> = {
   'auth-bridge': [],
   changelog: [] satisfies ChangeLogEntry[],
   documents: [] satisfies DocumentRecord[],
+  newsletters: [] satisfies NewsletterRecord[],
   videos: [
     { id: 'v1', title: 'Sample Members-Only Recording', date: '2026-06-14', youtubeId: 'lB6kdha6pp4', description: 'Placeholder — replace with an unlisted video. Real entries are stored in Netlify Blobs, not the public repo.' },
   ] satisfies VideoRecord[],
@@ -160,6 +189,8 @@ export const getVideos = () => readKey<VideoRecord[]>('videos');
 export const getDocuments = () => readKey<DocumentRecord[]>('documents');
 export const setVideos = (v: VideoRecord[]) => writeKey('videos', v);
 export const setDocuments = (d: DocumentRecord[]) => writeKey('documents', d);
+export const getNewsletters = () => readKey<NewsletterRecord[]>('newsletters');
+export const setNewsletters = (n: NewsletterRecord[]) => writeKey('newsletters', n);
 export const getChangeLog = () => readKey<ChangeLogEntry[]>('changelog');
 
 const CHANGELOG_LIMIT = 5000;
@@ -192,43 +223,88 @@ export function diffRecords<T extends object>(before: Partial<T>, after: Partial
   return changes;
 }
 
-// ---- Member photos (binary, kept out of the JSON directory) ----
+// ---- Files (binary, kept out of the JSON lists) ----
 
-const PHOTO_STORE = 'member-photos';
-const PHOTO_DIR = path.join(LOCAL_DIR, 'photos');
+interface StoredFile { data: ArrayBuffer; contentType: string }
 
-export async function savePhoto(memberId: string, data: ArrayBuffer, contentType: string): Promise<void> {
-  if (useLocalFiles) {
-    await fs.mkdir(PHOTO_DIR, { recursive: true });
-    await fs.writeFile(path.join(PHOTO_DIR, memberId), Buffer.from(data));
-    await fs.writeFile(path.join(PHOTO_DIR, `${memberId}.type`), contentType);
-  } else {
-    await getStore(PHOTO_STORE).set(memberId, data, { metadata: { contentType } });
-  }
+function fileStore(name: string, localName: string, defaultType: string) {
+  const dir = path.join(LOCAL_DIR, localName);
+  return {
+    async save(id: string, data: ArrayBuffer, contentType: string): Promise<void> {
+      if (useLocalFiles) {
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(path.join(dir, id), Buffer.from(data));
+        await fs.writeFile(path.join(dir, `${id}.type`), contentType);
+      } else {
+        await getStore(name).set(id, data, { metadata: { contentType } });
+      }
+    },
+    async get(id: string): Promise<StoredFile | null> {
+      if (useLocalFiles) {
+        try {
+          const buf = await fs.readFile(path.join(dir, id));
+          const contentType = await fs.readFile(path.join(dir, `${id}.type`), 'utf8').catch(() => defaultType);
+          return { data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer, contentType };
+        } catch {
+          return null;
+        }
+      }
+      const result = await getStore({ name, consistency: 'strong' }).getWithMetadata(id, { type: 'arrayBuffer' });
+      if (!result) return null;
+      return { data: result.data, contentType: String(result.metadata?.contentType ?? defaultType) };
+    },
+    async remove(id: string): Promise<void> {
+      if (useLocalFiles) {
+        await fs.rm(path.join(dir, id), { force: true });
+        await fs.rm(path.join(dir, `${id}.type`), { force: true });
+      } else {
+        await getStore(name).delete(id);
+      }
+    },
+  };
 }
 
-export async function getPhoto(memberId: string): Promise<{ data: ArrayBuffer; contentType: string } | null> {
+const photos = fileStore('member-photos', 'photos', 'image/jpeg');
+export const savePhoto = photos.save;
+export const getPhoto = photos.get;
+export const deletePhoto = photos.remove;
+
+export const newsletterFiles = fileStore('member-newsletters', 'newsletters', 'application/pdf');
+
+// ---- Renewals ----
+// One entry per key, not one shared list: these record payments, and two
+// members renewing at the same moment must not overwrite each other.
+
+const RENEWAL_STORE = 'member-renewals';
+const RENEWAL_DIR = path.join(LOCAL_DIR, 'renewals');
+
+export async function getRenewal(id: string): Promise<RenewalRecord | null> {
   if (useLocalFiles) {
     try {
-      const buf = await fs.readFile(path.join(PHOTO_DIR, memberId));
-      const contentType = await fs.readFile(path.join(PHOTO_DIR, `${memberId}.type`), 'utf8').catch(() => 'image/jpeg');
-      return { data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer, contentType };
+      return JSON.parse(await fs.readFile(path.join(RENEWAL_DIR, `${id}.json`), 'utf8')) as RenewalRecord;
     } catch {
       return null;
     }
   }
-  const result = await getStore({ name: PHOTO_STORE, consistency: 'strong' }).getWithMetadata(memberId, { type: 'arrayBuffer' });
-  if (!result) return null;
-  return { data: result.data, contentType: String(result.metadata?.contentType ?? 'image/jpeg') };
+  return await getStore({ name: RENEWAL_STORE, consistency: 'strong' }).get(id, { type: 'json' }) as RenewalRecord | null;
 }
 
-export async function deletePhoto(memberId: string): Promise<void> {
+export async function saveRenewal(r: RenewalRecord): Promise<void> {
   if (useLocalFiles) {
-    await fs.rm(path.join(PHOTO_DIR, memberId), { force: true });
-    await fs.rm(path.join(PHOTO_DIR, `${memberId}.type`), { force: true });
+    await fs.mkdir(RENEWAL_DIR, { recursive: true });
+    await fs.writeFile(path.join(RENEWAL_DIR, `${r.id}.json`), JSON.stringify(r, null, 2));
   } else {
-    await getStore(PHOTO_STORE).delete(memberId);
+    await getStore(RENEWAL_STORE).setJSON(r.id, r);
   }
+}
+
+/** All renewals, newest first. */
+export async function getRenewals(): Promise<RenewalRecord[]> {
+  const ids = useLocalFiles
+    ? (await fs.readdir(RENEWAL_DIR).catch(() => [] as string[])).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5))
+    : (await getStore({ name: RENEWAL_STORE, consistency: 'strong' }).list()).blobs.map(b => b.key);
+  const all = await Promise.all(ids.map(getRenewal));
+  return all.filter((r): r is RenewalRecord => !!r).sort((a, b) => b.at.localeCompare(a.at));
 }
 
 /** Every address that identifies a member, lowercased, main one first. */
