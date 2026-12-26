@@ -1,0 +1,99 @@
+---
+export const prerender = false;
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import '../../../styles/global.css';
+import { getDirectory, findAllByEmail } from '../../../lib/membersStore';
+import { visibleMember } from '../../../lib/memberView';
+import { initials, photoUrl } from '../../../lib/memberFields';
+
+const viewer = Astro.locals.member!;
+const directory = await getDirectory();
+const record = directory.find(m => m.id === Astro.params.id);
+if (!record) return Astro.redirect('/members/directory');
+
+// Your own page shows exactly what other members see, so it doubles as a
+// check on what you've hidden. Admins see hidden fields, marked as such.
+const isMine = findAllByEmail(directory, viewer.email).includes(record);
+const m = visibleMember(record, viewer.isAdmin && !isMine);
+const photo = photoUrl(m);
+const hiddenTag = (...keys: string[]) => keys.some(k => m.hidden?.includes(k));
+
+const place = [m.city, m.state].filter(Boolean).join(', ');
+const address = [m.address, place].filter(Boolean);
+const mapQuery = m.address ? encodeURIComponent(address.join(', ')) : null;
+---
+
+<BaseLayout title={`${m.name} - Humanists of Greater Portland`}>
+  <section class="hgp-cta text-white py-10">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+      <a href="/members/directory" class="inline-flex items-center gap-2 text-[var(--hgp-on-primary)] hover:text-white mb-6 transition-colors">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
+        Membership List
+      </a>
+      <div class="flex flex-col sm:flex-row sm:items-center gap-6">
+        {photo
+          ? <img src={photo} alt={`Photo of ${m.name}`} class="w-40 h-40 rounded-full object-cover bg-white/20 shrink-0" />
+          : <span class="w-28 h-28 rounded-full bg-white/20 text-4xl font-semibold flex items-center justify-center shrink-0" aria-hidden="true">{initials(m.name)}</span>}
+        <div class="min-w-0">
+          <h1 class="text-4xl font-bold break-words">{m.name}</h1>
+          {m.lifetime && <span class="inline-block mt-3 text-sm font-semibold bg-[var(--hgp-gold-soft)] text-[var(--hgp-gold-ink)] px-3 py-1 rounded-full">Lifetime member</span>}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="py-10 bg-white">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+      {isMine && (
+        <div class="mb-8 rounded-lg bg-[var(--hgp-surface)] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <p class="text-neutral-800">This is what other members see. Anything you've hidden isn't here.</p>
+          <a href={`/members/profile?id=${encodeURIComponent(record.id)}`} class="shrink-0 text-center bg-[var(--hgp-primary)] text-white px-5 py-3 rounded-lg font-semibold hover:bg-[var(--hgp-mid)]">Change my info</a>
+        </div>
+      )}
+
+      <dl class="space-y-7 text-xl">
+        {m.phone && (
+          <div>
+            <dt class="text-sm font-semibold text-neutral-600">Phone{hiddenTag('phone') && ' (hidden from members)'}</dt>
+            <dd class="mt-1"><a href={`tel:${m.phone.replace(/[^\d+]/g, '')}`} class="text-[var(--hgp-primary)] underline underline-offset-4">{m.phone}</a></dd>
+          </div>
+        )}
+        {m.email && (
+          <div>
+            <dt class="text-sm font-semibold text-neutral-600">Email{hiddenTag('email') && ' (hidden from members)'}</dt>
+            <dd class="mt-1 break-words"><a href={`mailto:${m.email}`} class="text-[var(--hgp-primary)] underline underline-offset-4">{m.email}</a></dd>
+          </div>
+        )}
+        {address.length > 0 && (
+          <div>
+            <dt class="text-sm font-semibold text-neutral-600">Address{hiddenTag('address', 'city', 'state') && ' (partly or fully hidden from members)'}</dt>
+            <dd class="mt-1 text-neutral-900">
+              {address.map(line => <span class="block">{line}</span>)}
+              {mapQuery && <a href={`https://maps.google.com/?q=${mapQuery}`} target="_blank" rel="noopener noreferrer" class="inline-block mt-1 text-base text-[var(--hgp-primary)] underline underline-offset-4">See on a map</a>}
+            </dd>
+          </div>
+        )}
+        {m.interests && (
+          <div>
+            <dt class="text-sm font-semibold text-neutral-600">HGP roles or activities, in their own words{hiddenTag('interests') && ' (hidden from members)'}</dt>
+            <dd class="mt-1 text-neutral-900">{m.interests}</dd>
+          </div>
+        )}
+        {m.memberSince && (
+          <div>
+            <dt class="text-sm font-semibold text-neutral-600">Member since</dt>
+            <dd class="mt-1 text-neutral-900">{m.memberSince}</dd>
+          </div>
+        )}
+      </dl>
+      {!m.phone && !m.email && !address.length && <p class="text-neutral-600">{isMine ? 'Other members can\'t see any contact information for you.' : 'This member hasn\'t shared any contact information.'}</p>}
+
+      {viewer.isAdmin && (
+        <div class="mt-10 pt-8 border-t border-neutral-200">
+          <a href={`/members/admin/member?id=${encodeURIComponent(record.id)}`} class="inline-block border-2 border-[var(--hgp-primary)] text-[var(--hgp-primary)] px-5 py-3 rounded-lg font-semibold hover:bg-[var(--hgp-surface)]">Edit this member (admin)</a>
+        </div>
+      )}
+      <p class="mt-10 text-neutral-600">Please keep members' contact information within HGP.</p>
+    </div>
+  </section>
+</BaseLayout>

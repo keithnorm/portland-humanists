@@ -3,24 +3,18 @@ export const prerender = false;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import '../../styles/global.css';
 import { getDirectory, emailsOf } from '../../lib/membersStore';
+import { visibleMember } from '../../lib/memberView';
 import { initials, photoUrl } from '../../lib/memberFields';
 
 const viewer = Astro.locals.member!;
 const hiddenNote = (m: { hidden?: string[] }, key: string) =>
   viewer.isAdmin && m.hidden?.includes(key) ? ' (hidden)' : '';
+// Members see their own hidden fields and admins see everyone's, marked.
 const members = (await getDirectory())
-  .map(m => {
-    // Respect per-field privacy choices. Members always see their own info,
-    // and admins see everything (hidden fields are marked for them).
-    // Contributions and renewal dates are never shown here.
-    const { contributions: _c, lastRenewed: _r, otherEmails: _o, ...rest } = m;
-    if (!m.hidden?.length || viewer.isAdmin || emailsOf(m).includes(viewer.email.toLowerCase())) return rest;
-    const visible: typeof rest = { ...rest };
-    for (const key of m.hidden) delete (visible as Record<string, unknown>)[key];
-    if (m.hidden.includes('photo')) delete visible.hasPhoto;
-    return visible;
-  })
+  .map(m => visibleMember(m, viewer.isAdmin || emailsOf(m).includes(viewer.email.toLowerCase())))
   .sort((a, b) => a.name.localeCompare(b.name));
+const showSince = members.some(m => m.memberSince);
+const link = (id: string) => `/members/member/${encodeURIComponent(id)}`;
 ---
 
 <BaseLayout title="Membership List - Humanists of Greater Portland">
@@ -44,18 +38,19 @@ const members = (await getDirectory())
         id="member-search"
         type="search"
         placeholder={`Search ${members.length} members by name, city, or HGP role…`}
-        class="w-full md:w-[34rem] border border-neutral-300 rounded-lg px-4 py-2.5 mb-8"
+        class="w-full md:w-[34rem] border border-neutral-300 rounded-lg px-4 py-2.5 mb-3"
       />
+      <p class="text-neutral-600 mb-6">Click a name to see that member's page.</p>
 
       <div class="overflow-x-auto">
         <table class="w-full text-left">
           <thead>
             <tr class="border-b-2 border-neutral-200 text-sm text-neutral-500 uppercase tracking-wide">
               <th class="py-3 pr-4">Name</th>
-              <th class="py-3 pr-4">Email</th>
-              <th class="py-3 pr-4">Phone</th>
-              <th class="py-3 pr-4">City</th>
-              <th class="py-3">Member since</th>
+              <th class="py-3 pr-4 hidden md:table-cell">Email</th>
+              <th class="py-3 pr-4 hidden md:table-cell">Phone</th>
+              <th class="py-3 pr-4 hidden md:table-cell">City</th>
+              {showSince && <th class="py-3 hidden md:table-cell">Member since</th>}
             </tr>
           </thead>
           <tbody id="member-rows">
@@ -64,18 +59,19 @@ const members = (await getDirectory())
                 <td class="py-3 pr-4 font-medium text-neutral-900">
                   <div class="flex items-center gap-3">
                     {photoUrl(m)
-                      ? <img src={photoUrl(m)} alt="" loading="lazy" class="w-10 h-10 rounded-full object-cover shrink-0" />
-                      : <span class="w-10 h-10 rounded-full bg-[var(--hgp-surface)] text-[var(--hgp-primary)] text-sm font-semibold flex items-center justify-center shrink-0">{initials(m.name)}</span>}
+                      ? <a href={link(m.id)} tabindex="-1" aria-hidden="true" class="shrink-0"><img src={photoUrl(m)} alt="" loading="lazy" class="w-12 h-12 rounded-full object-cover" /></a>
+                      : <span class="w-12 h-12 rounded-full bg-[var(--hgp-surface)] text-[var(--hgp-primary)] text-sm font-semibold flex items-center justify-center shrink-0">{initials(m.name)}</span>}
                     <div>
-                      {m.name}{m.lifetime && <span class="ml-2 text-xs font-semibold bg-[var(--hgp-gold-soft)] text-[var(--hgp-gold-ink)] px-1.5 py-0.5 rounded">Lifetime</span>}
+                      <a href={link(m.id)} class="text-[var(--hgp-primary)] underline underline-offset-4 font-semibold">{m.name}</a>{m.lifetime && <span class="ml-2 text-xs font-semibold bg-[var(--hgp-gold-soft)] text-[var(--hgp-gold-ink)] px-1.5 py-0.5 rounded">Lifetime</span>}
                       {m.interests && <div class="text-xs text-neutral-500 font-normal"><span class="italic">Self-described:</span> {m.interests}</div>}
+                      {m.city && <div class="md:hidden text-xs text-neutral-500 font-normal">{m.city}</div>}
                     </div>
                   </div>
                 </td>
-                <td class="py-3 pr-4">{m.email ? <><a href={`mailto:${m.email}`} class="text-[var(--hgp-primary)] hover:underline">{m.email}</a><span class="text-xs text-neutral-400">{hiddenNote(m, 'email')}</span></> : <span class="text-neutral-400">—</span>}</td>
-                <td class="py-3 pr-4">{m.phone ? <><a href={`tel:${m.phone}`} class="hover:underline">{m.phone}</a><span class="text-xs text-neutral-400">{hiddenNote(m, 'phone')}</span></> : <span class="text-neutral-400">—</span>}</td>
-                <td class="py-3 pr-4">{m.city ? <>{m.city}<span class="text-xs text-neutral-400">{hiddenNote(m, 'city')}</span></> : <span class="text-neutral-400">—</span>}</td>
-                <td class="py-3">{m.memberSince ?? <span class="text-neutral-400">—</span>}</td>
+                <td class="py-3 pr-4 hidden md:table-cell">{m.email ? <><a href={`mailto:${m.email}`} class="text-[var(--hgp-primary)] hover:underline">{m.email}</a><span class="text-xs text-neutral-400">{hiddenNote(m, 'email')}</span></> : <span class="text-neutral-400">—</span>}</td>
+                <td class="py-3 pr-4 hidden md:table-cell">{m.phone ? <><a href={`tel:${m.phone}`} class="hover:underline">{m.phone}</a><span class="text-xs text-neutral-400">{hiddenNote(m, 'phone')}</span></> : <span class="text-neutral-400">—</span>}</td>
+                <td class="py-3 pr-4 hidden md:table-cell">{m.city ? <>{m.city}<span class="text-xs text-neutral-400">{hiddenNote(m, 'city')}</span></> : <span class="text-neutral-400">—</span>}</td>
+                {showSince && <td class="py-3 hidden md:table-cell">{m.memberSince ?? <span class="text-neutral-400">—</span>}</td>}
               </tr>
             ))}
           </tbody>

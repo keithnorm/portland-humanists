@@ -33,7 +33,8 @@ const fields = [
         Members Area
       </a>
       <h1 class="text-4xl font-bold mb-2">My Profile</h1>
-      <p class="text-[var(--hgp-on-primary)]">What other members see about you in the membership list.</p>
+      <p class="text-[var(--hgp-on-primary)]">Your contact info, and what other members can see.</p>
+      {me && <a href={`/members/member/${encodeURIComponent(me.id)}`} class="inline-block mt-4 bg-white text-[var(--hgp-primary)] px-5 py-2.5 rounded-lg font-semibold hover:bg-[var(--hgp-surface)]">See how others see me</a>}
     </div>
   </section>
 

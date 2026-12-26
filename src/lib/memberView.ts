@@ -1,0 +1,17 @@
+/** What one member may see of another. Used by every page that shows members. */
+import type { MemberRecord } from './membersStore';
+
+export type VisibleMember = Omit<MemberRecord, 'contributions' | 'lastRenewed' | 'otherEmails' | 'voting'>;
+
+/**
+ * Drops the fields a member has chosen to hide. Contributions, renewal date,
+ * voting status and extra login emails are never included for anyone.
+ * Pass `showHidden` for admins and for members viewing their own record.
+ */
+export function visibleMember(m: MemberRecord, showHidden = false): VisibleMember {
+  const { contributions: _c, lastRenewed: _r, otherEmails: _o, voting: _v, ...view } = m;
+  if (showHidden) return view;
+  for (const key of m.hidden ?? []) delete (view as Record<string, unknown>)[key === 'photo' ? 'hasPhoto' : key];
+  delete view.hidden;
+  return view;
+}
