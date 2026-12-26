@@ -20,6 +20,7 @@ export const FIELD_LABELS: Record<string, string> = {
   committee: 'Committee',
   meetingDate: 'Meeting date',
   file: 'File',
+  reader: 'Reader',
   text: 'Minutes',
   lifetime: 'Lifetime member',
   voting: 'Voting member',
@@ -81,6 +82,26 @@ export const RENEWAL_TYPES: Record<string, string> = { individual: 'Individual',
 
 /** Today's date in Portland, YYYY-MM-DD. */
 export const pacificDay = (d = new Date()): string => d.toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
+
+/** How many Sundays ahead the reading sign-up sheet shows. */
+const SUNDAYS_AHEAD = 10;
+
+/** The coming Sundays as YYYY-MM-DD, including today when it's a Sunday. */
+export function comingSundays(today = pacificDay()): string[] {
+  const d = new Date(`${today}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + ((7 - d.getUTCDay()) % 7));
+  return Array.from({ length: SUNDAYS_AHEAD }, (_, i) =>
+    new Date(d.getTime() + i * 7 * 86_400_000).toISOString().slice(0, 10));
+}
+
+/** The first Sunday of each month has music instead of a reading, so it's
+    closed to sign-ups unless an admin enters a reader. */
+export const MUSIC_SUNDAY = 'Music on the first Sunday';
+export const isMusicSunday = (day: string): boolean => Number(day.slice(8)) <= 7;
+
+/** e.g. "Sunday, January 3" */
+export const sundayLabel = (day: string): string =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
 
 /** The link an admin would paste for a library video (for the edit form). */
 export function videoLink(v: { youtubeId?: string; vimeoId?: string; vimeoHash?: string }): string {

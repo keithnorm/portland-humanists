@@ -16,9 +16,10 @@ const verb: Record<string, string> = {
   'video-add': 'added video', 'video-edit': 'edited video', 'video-remove': 'removed video',
   'minutes-add': 'added minutes', 'minutes-edit': 'edited minutes', 'minutes-remove': 'removed minutes',
   'newsletter-add': 'added newsletter', 'newsletter-edit': 'replaced newsletter', 'newsletter-remove': 'removed newsletter',
+  'reading-edit': 'changed the reading for',
   'renewal-remove': 'dismissed a renewal from',
 };
-const notMember = (a: string) => a.startsWith('video') || a.startsWith('minutes') || a.startsWith('newsletter');
+const notMember = (a: string) => a.startsWith('video') || a.startsWith('minutes') || a.startsWith('newsletter') || a.startsWith('reading');
 ---
 
 <BaseLayout title="Change Log - Humanists of Greater Portland">

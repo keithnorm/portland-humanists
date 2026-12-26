@@ -1,48 +1,46 @@
 import type { APIRoute } from 'astro';
-import { getSignups, setSignups } from '../../../lib/membersStore';
+import { getDirectory, findAllByEmail, readings, logChanges } from '../../../lib/membersStore';
+import { comingSundays, sundayLabel, isMusicSunday } from '../../../lib/memberFields';
 
 export const prerender = false;
 
-// Handles reading sign-up sheet actions. Gated by middleware; the acting
-// member comes from locals, never from the form.
+// Members sign up for a Sunday's reading, or cancel. The login decides who
+// they are; the form can only pick between people who share that login.
 export const POST: APIRoute = async ({ request, locals, redirect }) => {
-  const member = locals.member!;
+  const viewer = locals.member!;
   const form = await request.formData();
   const action = form.get('action');
-  const slug = form.get('slug');
+  const day = String(form.get('day') ?? '');
+  const back = (msg: string) => redirect(`/members/readings?msg=${encodeURIComponent(msg)}`, 303);
+  if (!comingSundays().includes(day)) return back('That date isn\'t open for sign-ups.');
 
-  if (typeof slug !== 'string' || !slug || (action !== 'signup' && action !== 'cancel')) {
-    return new Response('Bad request', { status: 400 });
-  }
-
-  const signups = await getSignups();
-  const existing = signups.find(s => s.eventSlug === slug);
-  let msg: string;
+  const mine = findAllByEmail(await getDirectory(), viewer.email);
+  const at = new Date().toISOString();
+  const log = (from: string, to: string) => logChanges([{
+    at, byEmail: viewer.email, byName: viewer.name, memberId: day, memberName: sundayLabel(day),
+    action: 'reading-edit', changes: [{ field: 'reader', from, to }],
+  }]);
 
   if (action === 'signup') {
-    if (existing) {
-      msg = existing.email === member.email
-        ? 'You are already signed up for that date.'
-        : `Sorry — ${existing.name} just signed up for that date.`;
-    } else {
-      signups.push({
-        eventSlug: slug,
-        userId: member.id,
-        name: member.name,
-        email: member.email,
-        signedUpAt: new Date().toISOString(),
-      });
-      await setSignups(signups);
-      msg = "You're signed up — thank you!";
+    if (isMusicSunday(day)) return back('There\'s music instead of a reading on the first Sunday.');
+    const me = mine.find(m => m.id === form.get('memberId')) ?? mine[0];
+    const reader = me?.name ?? viewer.name;
+    const saved = await readings.create({ id: day, reader, email: viewer.email, at, ...(me && { memberId: me.id }) });
+    if (!saved) {
+      const taken = await readings.get(day);
+      return back(taken?.skipped !== undefined ? 'There\'s no reading that Sunday.' : `Sorry, ${taken?.reader ?? 'someone'} is already signed up for ${sundayLabel(day)}.`);
     }
-  } else {
-    if (existing && existing.email === member.email) {
-      await setSignups(signups.filter(s => s.eventSlug !== slug));
-      msg = 'Your signup has been cancelled.';
-    } else {
-      msg = "You aren't signed up for that date.";
-    }
+    await log('', reader);
+    return back(`Thank you! ${mine.length > 1 ? `${reader} is` : 'You\'re'} signed up to read on ${sundayLabel(day)}.`);
   }
 
-  return redirect(`/members/readings?msg=${encodeURIComponent(msg)}`, 303);
+  if (action === 'cancel') {
+    const existing = await readings.get(day);
+    const own = existing?.reader && (existing.memberId ? mine.some(m => m.id === existing.memberId) : existing.email === viewer.email);
+    if (!own) return back('You aren\'t signed up for that date.');
+    await readings.remove(day);
+    await log(existing.reader!, '');
+    return back(`Your sign-up for ${sundayLabel(day)} was cancelled.`);
+  }
+  return new Response('Bad request', { status: 400 });
 };

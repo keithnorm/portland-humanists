@@ -3,101 +3,121 @@ export const prerender = false;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import '../../styles/global.css';
 import { getCollection } from 'astro:content';
-import { getSignups } from '../../lib/membersStore';
+import { getDirectory, findAllByEmail, readings } from '../../lib/membersStore';
+import { comingSundays, sundayLabel, pacificDay, isMusicSunday, MUSIC_SUNDAY } from '../../lib/memberFields';
 import { parseInTimezone } from '../../utils/time';
 
-const member = Astro.locals.member!;
+const viewer = Astro.locals.member!;
 const message = Astro.url.searchParams.get('msg');
+const directory = await getDirectory();
+const mine = findAllByEmail(directory, viewer.email);
 
-const timezone = 'America/Los_Angeles';
-const now = new Date();
-const allEvents = await getCollection('events');
-const upcoming = allEvents
-  .filter(e => parseInTimezone(e.data.endTime, timezone) > now)
-  .sort((a, b) => parseInTimezone(a.data.startTime, timezone).getTime() - parseInTimezone(b.data.startTime, timezone).getTime());
-
-const signups = await getSignups();
-const signupBySlug = new Map(signups.map(s => [s.eventSlug, s]));
-
-function formatDate(v: Date | string): string {
-  const d = v instanceof Date ? v : new Date(v);
-  return new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: timezone }).format(d);
-}
+const events = new Map((await getCollection('events')).map(e => [pacificDay(parseInTimezone(e.data.startTime)), e]));
+const sheet = new Map((await readings.list()).map(r => [r.id, r]));
+const sundays = comingSundays().map(day => {
+  const entry = sheet.get(day);
+  const music = !entry && isMusicSunday(day);
+  return {
+    day, entry, event: events.get(day), skipped: music || entry?.skipped !== undefined,
+    reason: music ? MUSIC_SUNDAY : entry?.skipped,
+    isMine: !!entry?.reader && (entry.memberId ? mine.some(m => m.id === entry.memberId) : entry.email === viewer.email),
+  };
+});
+const names = viewer.isAdmin ? directory.map(m => m.name).sort() : [];
+const input = 'w-full border border-neutral-300 rounded-lg px-3 py-2';
 ---
 
-<BaseLayout title="Sign-up Sheets - Humanists of Greater Portland">
+<BaseLayout title="Sunday Readings - Humanists of Greater Portland">
   <section class="hgp-cta text-white py-12">
     <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
       <a href="/members" class="inline-flex items-center gap-2 text-[var(--hgp-on-primary)] hover:text-white mb-4 transition-colors">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
         Members Area
       </a>
-      <h1 class="text-4xl font-bold mb-2">Sign-up Sheets: Readings</h1>
-      <p class="text-[var(--hgp-on-primary)]">Volunteer to give the reading at an upcoming Sunday program.</p>
+      <h1 class="text-4xl font-bold mb-2">Sign-up Sheet: Sunday Readings</h1>
+      <p class="text-[var(--hgp-on-primary)]">Pick a Sunday to give the reading. Each week needs one reader.</p>
     </div>
   </section>
 
   <section class="py-12 bg-white">
     <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
       {message && (
-        <div class="mb-8 bg-green-50 border border-green-200 text-green-800 rounded-lg px-4 py-3">{message}</div>
+        <div role="status" class="mb-8 bg-green-50 border border-green-200 text-green-800 rounded-lg px-4 py-3">{message}</div>
       )}
 
-      {upcoming.length === 0 ? (
-        <p class="text-neutral-600">No upcoming programs are scheduled yet — check back soon.</p>
-      ) : (
-        <div class="space-y-4">
-          {upcoming.map(event => {
-            const signup = signupBySlug.get(event.slug);
-            const isMine = signup?.email === member.email;
-            return (
-              <div class="flex flex-col sm:flex-row sm:items-center gap-4 bg-neutral-50 rounded-xl p-6">
-                <div class="flex-1">
-                  <div class="text-sm font-semibold text-[var(--hgp-accent)] uppercase tracking-wide mb-1">
-                    {formatDate(event.data.startTime)}
-                  </div>
-                  <a href={`/events/${event.slug}`} class="text-lg font-bold text-neutral-900 hover:text-[var(--hgp-primary)]">
-                    {event.data.title}
-                  </a>
-                  <div class="text-sm text-neutral-600 mt-1">
-                    {signup ? (
-                      <span>
-                        Reading: <strong>{signup.name}</strong>{isMine && ' (you)'}
-                      </span>
-                    ) : (
-                      <span class="text-green-700 font-medium">Reading slot open</span>
-                    )}
-                  </div>
-                </div>
-                <div>
-                  {!signup && (
-                    <form method="POST" action="/api/members/readings">
-                      <input type="hidden" name="action" value="signup" />
-                      <input type="hidden" name="slug" value={event.slug} />
-                      <button type="submit" class="bg-[var(--hgp-primary)] text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-[var(--hgp-mid)] transition-colors">
-                        Sign up to read
-                      </button>
-                    </form>
-                  )}
-                  {isMine && (
-                    <form method="POST" action="/api/members/readings">
-                      <input type="hidden" name="action" value="cancel" />
-                      <input type="hidden" name="slug" value={event.slug} />
-                      <button type="submit" class="border-2 border-neutral-300 text-neutral-600 px-5 py-2.5 rounded-lg font-semibold hover:border-red-300 hover:text-red-600 transition-colors">
-                        Cancel my signup
-                      </button>
-                    </form>
-                  )}
-                </div>
+      <ul class="space-y-4">
+        {sundays.map(({ day, entry, event, skipped, reason, isMine }) => (
+          <li class="bg-neutral-50 rounded-xl p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+              <div class="flex-1 min-w-0">
+                <h2 class="text-xl font-bold text-neutral-900">{sundayLabel(day)}</h2>
+                <p class="text-neutral-600 mt-1">
+                  {event ? <a href={`/events/${event.slug}`} class="text-[var(--hgp-primary)] underline underline-offset-4">{event.data.title}</a> : 'Program to be announced'}
+                </p>
+                {skipped ? <p class="mt-2 text-neutral-600">No reading this Sunday{reason && `: ${reason}`}</p>
+                  : entry ? <p class="mt-2 text-neutral-900">Reader: <strong>{entry.reader}</strong>{isMine && mine.length < 2 && ' (you)'}</p>
+                  : <p class="mt-2 font-semibold text-green-800">Reader needed</p>}
               </div>
-            );
-          })}
-        </div>
-      )}
+              {!entry && !skipped && (
+                <form method="POST" action="/api/members/readings" class="shrink-0 flex flex-col gap-2">
+                  <input type="hidden" name="action" value="signup" />
+                  <input type="hidden" name="day" value={day} />
+                  {mine.length > 1 && (
+                    <select name="memberId" aria-label="Who will read?" class={input}>
+                      {mine.map(m => <option value={m.id}>{m.name}</option>)}
+                    </select>
+                  )}
+                  <button type="submit" aria-label={`Sign up to read on ${sundayLabel(day)}`} class="bg-[var(--hgp-primary)] text-white px-5 py-3 rounded-lg font-semibold hover:bg-[var(--hgp-mid)]">Sign up to read</button>
+                </form>
+              )}
+              {isMine && (
+                <form method="POST" action="/api/members/readings" class="shrink-0" data-confirm={`Cancel the reading on ${sundayLabel(day)}?`}>
+                  <input type="hidden" name="action" value="cancel" />
+                  <input type="hidden" name="day" value={day} />
+                  <button type="submit" aria-label={`Cancel the reading on ${sundayLabel(day)}`} class="border-2 border-neutral-400 text-neutral-700 px-5 py-3 rounded-lg font-semibold hover:border-red-700 hover:text-red-700">Cancel sign-up</button>
+                </form>
+              )}
+            </div>
 
-      <p class="text-sm text-neutral-500 mt-10">
-        One reader per program. Signing up as {member.name} ({member.email}).
-      </p>
+            {viewer.isAdmin && (
+              <details class="mt-4 pt-4 border-t border-neutral-200">
+                <summary class="cursor-pointer text-neutral-600 font-semibold">Change this date (admin)</summary>
+                <div class="mt-4 space-y-4">
+                  <form method="POST" action="/api/members/admin/reading" class="flex flex-wrap items-end gap-3">
+                    <input type="hidden" name="day" value={day} />
+                    <label class="flex-1 min-w-48 text-neutral-700">Reader's name
+                      <input name="text" list="member-names" required maxlength="100" autocomplete="off" value={entry?.reader ?? ''} class={input} />
+                    </label>
+                    <button type="submit" name="op" value="reader" class="bg-[var(--hgp-primary)] text-white px-4 py-2.5 rounded-lg font-semibold">Save reader</button>
+                  </form>
+                  {!skipped && (
+                    <form method="POST" action="/api/members/admin/reading" class="flex flex-wrap items-end gap-3">
+                      <input type="hidden" name="day" value={day} />
+                      <label class="flex-1 min-w-48 text-neutral-700">No reading that day? Reason (optional)
+                        <input name="text" maxlength="100" placeholder="For example: Holiday, no meeting" class={input} />
+                      </label>
+                      <button type="submit" name="op" value="skip" class="border-2 border-[var(--hgp-primary)] text-[var(--hgp-primary)] px-4 py-2.5 rounded-lg font-semibold">Mark as no reading</button>
+                    </form>
+                  )}
+                  {entry && (
+                    <form method="POST" action="/api/members/admin/reading">
+                      <input type="hidden" name="day" value={day} />
+                      <button type="submit" name="op" value="open" class="text-red-700 font-semibold hover:underline">{isMusicSunday(day) ? 'Go back to music, no reading' : skipped ? 'Open this date for sign-ups' : 'Remove the reader and reopen this date'}</button>
+                    </form>
+                  )}
+                </div>
+              </details>
+            )}
+          </li>
+        ))}
+      </ul>
+      {viewer.isAdmin && <datalist id="member-names">{names.map(n => <option value={n} />)}</datalist>}
+      <p class="text-neutral-600 mt-8">A new Sunday is added each week, ten weeks ahead.</p>
     </div>
   </section>
 </BaseLayout>
+
+<script>
+  document.querySelectorAll<HTMLFormElement>('form[data-confirm]').forEach(f =>
+    f.addEventListener('submit', e => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }));
+</script>

@@ -57,16 +57,21 @@ export interface ChangeLogEntry {
   memberName: string;
   action: 'edit' | 'add' | 'remove' | 'video-add' | 'video-edit' | 'video-remove'
     | 'minutes-add' | 'minutes-edit' | 'minutes-remove'
-    | 'newsletter-add' | 'newsletter-edit' | 'newsletter-remove' | 'renewal-remove';
+    | 'newsletter-add' | 'newsletter-edit' | 'newsletter-remove' | 'renewal-remove' | 'reading-edit';
   changes: { field: string; from: string; to: string }[];
 }
 
-export interface ReadingSignup {
-  eventSlug: string;
-  userId: string;
-  name: string;
-  email: string;
-  signedUpAt: string;
+/** One Sunday on the reading sign-up sheet. No record means it's open. */
+export interface ReadingRecord {
+  /** The Sunday, YYYY-MM-DD. Tied to the date, not to an event that may change. */
+  id: string;
+  reader?: string;
+  /** Blank when an admin typed in someone who isn't on the member list. */
+  memberId?: string;
+  email?: string;
+  /** Set by an admin when that Sunday has no reading, e.g. "Annual meeting". */
+  skipped?: string;
+  at: string;
 }
 
 export interface VideoRecord {
@@ -129,7 +134,6 @@ const SEEDS: Record<string, unknown> = {
     { id: 'm2', name: 'Carl Sagan', email: 'carl@example.org', phone: '503-555-0102', city: 'Beaverton', memberSince: '2021', interests: 'Astronomy, science outreach' },
     { id: 'm3', name: 'Zora Neale Hurston', email: 'zora@example.org', city: 'Portland', memberSince: '2020', interests: 'Anthropology, literature' },
   ] satisfies MemberRecord[],
-  signups: [] satisfies ReadingSignup[],
   'auth-bridge': [],
   changelog: [] satisfies ChangeLogEntry[],
   documents: [] satisfies DocumentRecord[],
@@ -183,8 +187,6 @@ export async function writeKey(key: string, value: unknown): Promise<void> {
 
 export const getDirectory = () => readKey<MemberRecord[]>('directory');
 export const setDirectory = (d: MemberRecord[]) => writeKey('directory', d);
-export const getSignups = () => readKey<ReadingSignup[]>('signups');
-export const setSignups = (s: ReadingSignup[]) => writeKey('signups', s);
 export const getVideos = () => readKey<VideoRecord[]>('videos');
 export const getDocuments = () => readKey<DocumentRecord[]>('documents');
 export const setVideos = (v: VideoRecord[]) => writeKey('videos', v);
@@ -271,41 +273,55 @@ export const deletePhoto = photos.remove;
 
 export const newsletterFiles = fileStore('member-newsletters', 'newsletters', 'application/pdf');
 
-// ---- Renewals ----
-// One entry per key, not one shared list: these record payments, and two
-// members renewing at the same moment must not overwrite each other.
+// ---- One entry per key ----
+// For things several members may save at the same moment (payments, sign-ups),
+// where one shared list could lose somebody's entry.
 
-const RENEWAL_STORE = 'member-renewals';
-const RENEWAL_DIR = path.join(LOCAL_DIR, 'renewals');
-
-export async function getRenewal(id: string): Promise<RenewalRecord | null> {
-  if (useLocalFiles) {
+function recordStore<T extends { id: string }>(name: string, localName: string) {
+  const dir = path.join(LOCAL_DIR, localName);
+  const file = (id: string) => path.join(dir, `${id}.json`);
+  const strong = () => getStore({ name, consistency: 'strong' });
+  const get = async (id: string): Promise<T | null> => {
+    if (!useLocalFiles) return await strong().get(id, { type: 'json' }) as T | null;
     try {
-      return JSON.parse(await fs.readFile(path.join(RENEWAL_DIR, `${id}.json`), 'utf8')) as RenewalRecord;
+      return JSON.parse(await fs.readFile(file(id), 'utf8')) as T;
     } catch {
       return null;
     }
-  }
-  return await getStore({ name: RENEWAL_STORE, consistency: 'strong' }).get(id, { type: 'json' }) as RenewalRecord | null;
+  };
+  return {
+    get,
+    async save(record: T): Promise<void> {
+      if (!useLocalFiles) return void await getStore(name).setJSON(record.id, record);
+      await fs.mkdir(dir, { recursive: true });
+      await fs.writeFile(file(record.id), JSON.stringify(record, null, 2));
+    },
+    /** Saves only if nothing is there yet. False if someone got there first. */
+    async create(record: T): Promise<boolean> {
+      if (!useLocalFiles) return (await getStore(name).setJSON(record.id, record, { onlyIfNew: true })).modified;
+      await fs.mkdir(dir, { recursive: true });
+      return fs.writeFile(file(record.id), JSON.stringify(record, null, 2), { flag: 'wx' }).then(() => true, () => false);
+    },
+    async remove(id: string): Promise<void> {
+      if (!useLocalFiles) return getStore(name).delete(id);
+      await fs.rm(file(id), { force: true });
+    },
+    async list(): Promise<T[]> {
+      const ids = useLocalFiles
+        ? (await fs.readdir(dir).catch(() => [] as string[])).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5))
+        : (await strong().list()).blobs.map(b => b.key);
+      return (await Promise.all(ids.map(get))).filter((x): x is Awaited<T> & T => !!x);
+    },
+  };
 }
 
-export async function saveRenewal(r: RenewalRecord): Promise<void> {
-  if (useLocalFiles) {
-    await fs.mkdir(RENEWAL_DIR, { recursive: true });
-    await fs.writeFile(path.join(RENEWAL_DIR, `${r.id}.json`), JSON.stringify(r, null, 2));
-  } else {
-    await getStore(RENEWAL_STORE).setJSON(r.id, r);
-  }
-}
-
+const renewals = recordStore<RenewalRecord>('member-renewals', 'renewals');
+export const getRenewal = renewals.get;
+export const saveRenewal = renewals.save;
 /** All renewals, newest first. */
-export async function getRenewals(): Promise<RenewalRecord[]> {
-  const ids = useLocalFiles
-    ? (await fs.readdir(RENEWAL_DIR).catch(() => [] as string[])).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5))
-    : (await getStore({ name: RENEWAL_STORE, consistency: 'strong' }).list()).blobs.map(b => b.key);
-  const all = await Promise.all(ids.map(getRenewal));
-  return all.filter((r): r is RenewalRecord => !!r).sort((a, b) => b.at.localeCompare(a.at));
-}
+export const getRenewals = async () => (await renewals.list()).sort((a, b) => b.at.localeCompare(a.at));
+
+export const readings = recordStore<ReadingRecord>('member-readings', 'readings');
 
 /** Every address that identifies a member, lowercased, main one first. */
 export function emailsOf(m: Pick<MemberRecord, 'email' | 'otherEmails'>): string[] {
