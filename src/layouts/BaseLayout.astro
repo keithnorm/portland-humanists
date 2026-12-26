@@ -40,12 +40,20 @@ const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(`${venueName} $
     <title>{title}</title>
     <!-- Netlify Identity emails (invite/recovery/confirmation) link to the site
          root with a token fragment; route them to the members login page,
-         where the Identity widget picks the token up. -->
+         where the Identity widget picks the token up. email-link tells that
+         page (which can't see the fragment) not to bounce logged-in visitors
+         back to the members area. -->
     <script is:inline>
       (function () {
+        // A login left over from someone else would get in the way of a new
+        // invitation or password link. Has to happen before the widget loads,
+        // because it removes the token from the address straight away.
+        if (/(invite_token|recovery_token)=/.test(location.hash)) {
+          try { localStorage.removeItem('gotrue.user'); } catch (e) { /* storage blocked */ }
+        }
         if (/(invite_token|recovery_token|confirmation_token|email_change_token)=/.test(location.hash)
             && location.pathname !== '/members/login') {
-          location.replace('/members/login' + location.hash);
+          location.replace('/members/login?email-link=1' + location.hash);
         }
       })();
     </script>

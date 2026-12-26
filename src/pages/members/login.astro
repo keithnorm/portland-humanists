@@ -5,8 +5,13 @@ import '../../styles/global.css';
 import { getUserFromRequest } from '../../lib/identity';
 
 const user = await getUserFromRequest(Astro.request, Astro.url.origin);
-const redirectTo = Astro.url.searchParams.get('redirect') || '/members';
-if (user) return Astro.redirect(redirectTo);
+// Only ever send people to a page on this site.
+const wanted = new URL(Astro.url.searchParams.get('redirect') || '/members', Astro.url.origin);
+const redirectTo = wanted.origin === Astro.url.origin ? wanted.pathname + wanted.search : '/members';
+// Someone already logged in may still be opening an invitation or password
+// link, perhaps for a different person on a shared computer.
+const fromEmailLink = Astro.url.searchParams.has('email-link');
+if (user && !fromEmailLink) return Astro.redirect(redirectTo);
 ---
 
 <BaseLayout title="Member Login - Humanists of Greater Portland">
@@ -19,6 +24,12 @@ if (user) return Astro.redirect(redirectTo);
 
   <section class="py-16 bg-white">
     <div class="max-w-md mx-auto px-4">
+      {user && (
+        <p class="mb-6 rounded-lg border border-[var(--hgp-gold)]/40 bg-[var(--hgp-gold-soft)] px-4 py-3 text-neutral-900">
+          You're logged in as <strong>{user.name}</strong>. If this link is for someone else, choosing a password will log {user.name} out on this device.
+          Not what you wanted? <a href="/members" class="font-semibold underline">Go to the Members Area</a>.
+        </p>
+      )}
       <p class="mb-6 rounded-lg bg-[var(--hgp-surface)] px-4 py-3 text-neutral-800">
         <strong>First time here?</strong> If you had a password on the old members site, use it below.
         If you didn't, or you've forgotten it, <a href="#get-link" class="font-semibold text-[var(--hgp-primary)] underline">we'll email you a link</a> instead.
