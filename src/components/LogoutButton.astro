@@ -1,0 +1,18 @@
+---
+interface Props { class?: string }
+const { class: className } = Astro.props;
+---
+<button type="button" data-logout class={className}>Log out</button>
+
+<script>
+  import netlifyIdentity from 'netlify-identity-widget';
+  document.querySelector('[data-logout]')?.addEventListener('click', async () => {
+    await fetch('/api/members/session', { method: 'DELETE' });
+    try {
+      const apiUrl = import.meta.env.PUBLIC_IDENTITY_API_URL as string | undefined;
+      netlifyIdentity.init(apiUrl ? { APIUrl: apiUrl } : undefined);
+      if (netlifyIdentity.currentUser()) await netlifyIdentity.logout();
+    } catch { /* dev mode: no identity */ }
+    window.location.href = '/';
+  });
+</script>

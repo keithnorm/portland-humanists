@@ -1,6 +1,7 @@
 ---
 export const prerender = false;
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import LogoutButton from '../../components/LogoutButton.astro';
 import '../../styles/global.css';
 import { getRenewals } from '../../lib/membersStore';
 
@@ -89,7 +90,7 @@ const whatsNew = [
       <h1 class="text-4xl md:text-5xl font-bold mb-4">Members Area</h1>
       <p class="text-xl text-[var(--hgp-on-primary)]">
         Welcome, {member.name}.
-        <button id="logout-btn" class="underline hover:no-underline ml-2 text-base">Log out</button>
+        <LogoutButton class="underline hover:no-underline ml-2 text-base" />
       </p>
     </div>
   </section>
@@ -133,16 +134,3 @@ const whatsNew = [
     </div>
   </section>
 </BaseLayout>
-
-<script>
-  import netlifyIdentity from 'netlify-identity-widget';
-  document.getElementById('logout-btn')?.addEventListener('click', async () => {
-    await fetch('/api/members/session', { method: 'DELETE' });
-    try {
-      const apiUrl = import.meta.env.PUBLIC_IDENTITY_API_URL as string | undefined;
-      netlifyIdentity.init(apiUrl ? { APIUrl: apiUrl } : undefined);
-      if (netlifyIdentity.currentUser()) await netlifyIdentity.logout();
-    } catch { /* dev mode: no identity */ }
-    window.location.href = '/';
-  });
-</script>

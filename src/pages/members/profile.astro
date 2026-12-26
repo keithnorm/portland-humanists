@@ -1,6 +1,7 @@
 ---
 export const prerender = false;
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import LogoutButton from '../../components/LogoutButton.astro';
 import '../../styles/global.css';
 import { getDirectory, getChangeLog, findAllByEmail } from '../../lib/membersStore';
 import { initials, photoUrl, formatAmount, formatDay, formatWhen, sortedContributions, label } from '../../lib/memberFields';
@@ -35,7 +36,10 @@ const fields = [
       </a>
       <h1 class="text-4xl font-bold mb-2">My Profile</h1>
       <p class="text-[var(--hgp-on-primary)]">Your contact info, and what other members can see.</p>
-      {me && <a href={`/members/member/${encodeURIComponent(me.id)}`} class="inline-block mt-4 bg-white text-[var(--hgp-primary)] px-5 py-2.5 rounded-lg font-semibold hover:bg-[var(--hgp-surface)]">See how others see me</a>}
+      <div class="mt-4 flex flex-wrap items-center gap-3">
+        {me && <a href={`/members/member/${encodeURIComponent(me.id)}`} class="inline-block bg-white text-[var(--hgp-primary)] px-5 py-2.5 rounded-lg font-semibold hover:bg-[var(--hgp-surface)]">See how others see me</a>}
+        <LogoutButton class="border-2 border-white text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-white/10" />
+      </div>
     </div>
   </section>
 
