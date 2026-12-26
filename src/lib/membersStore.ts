@@ -119,6 +119,8 @@ export interface RenewalRecord {
   paypalOrderId?: string;
   /** Joint renewals: the other person, as typed. */
   partnerName?: string;
+  /** Asked to become a lifetime member. An admin decides. */
+  wantsLifetime?: boolean;
   status: 'pending' | 'confirmed' | 'dismissed';
   handledBy?: string;
   handledAt?: string;
@@ -271,6 +273,7 @@ export const savePhoto = photos.save;
 export const getPhoto = photos.get;
 export const deletePhoto = photos.remove;
 
+export const officialFiles = fileStore('member-official-docs', 'official-docs', 'application/pdf');
 export const newsletterFiles = fileStore('member-newsletters', 'newsletters', 'application/pdf');
 
 // ---- One entry per key ----

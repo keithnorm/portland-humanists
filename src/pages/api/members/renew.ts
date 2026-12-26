@@ -39,6 +39,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     email: viewer.email, type, amount, status: 'pending',
     ...(orderId && { paypalOrderId: orderId }),
     ...(partnerName && { partnerName }),
+    ...(form.get('wantsLifetime') === 'yes' && !member.lifetime && { wantsLifetime: true }),
   });
   return json(200, { ok: true });
 };

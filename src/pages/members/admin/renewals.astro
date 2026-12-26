@@ -31,6 +31,7 @@ const input = 'border border-neutral-300 rounded-lg px-3 py-2';
             <p class="text-neutral-700 mt-1">{RENEWAL_TYPES[r.type]} · {paid(r.amount)} · {day(r.at)}</p>
             <p class="text-neutral-600 mt-1">{r.paypalOrderId ? <>PayPal payment number: <span class="font-mono">{r.paypalOrderId}</span></> : 'Renewed without paying, so there is nothing to check in PayPal.'}</p>
             {r.partnerName && <p class="text-neutral-700 mt-1">Joint with: <strong>{r.partnerName}</strong></p>}
+            {r.wantsLifetime && <p class="text-neutral-700 mt-1">Would like to be a <strong>lifetime member</strong>. Check that they've been a member for five years in a row.</p>}
             <form method="POST" action="/api/members/admin/renewal" class="mt-4 flex flex-wrap items-end gap-4">
               <input type="hidden" name="id" value={r.id} />
               {r.paypalOrderId && (
@@ -44,6 +45,11 @@ const input = 'border border-neutral-300 rounded-lg px-3 py-2';
                     <option value="">Choose the other member…</option>
                     {directory.filter(m => !r.memberIds.includes(m.id)).map(m => <option value={m.id}>{m.name}</option>)}
                   </select>
+                </label>
+              )}
+              {r.wantsLifetime && (
+                <label class="flex items-center gap-2 text-neutral-900 py-2.5">
+                  <input type="checkbox" name="lifetime" value="yes" /> {r.type === 'joint' ? 'Make both lifetime members' : 'Make them a lifetime member'}
                 </label>
               )}
               <button type="submit" name="op" value="confirm" class="bg-[var(--hgp-primary)] text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-[var(--hgp-mid)]">Confirm renewal</button>

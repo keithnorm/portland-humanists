@@ -35,9 +35,10 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
   const entries: ChangeLogEntry[] = members.map((m, i) => {
     const before = structuredClone(m);
     if (!m.lastRenewed || m.lastRenewed < day) m.lastRenewed = day;
+    if (renewal.wantsLifetime && form.get('lifetime') === 'yes') m.lifetime = true;
     // One payment, so one contribution: on the member who paid it.
     if (i === 0 && amount > 0) m.contributions = [...(m.contributions ?? []), { date: day, amount, fund: 'General' }];
-    return { ...by, memberId: m.id, memberName: m.name, action: 'edit', changes: diffRecords(before, m, ['lastRenewed', 'contributions']) };
+    return { ...by, memberId: m.id, memberName: m.name, action: 'edit', changes: diffRecords(before, m, ['lastRenewed', 'lifetime', 'contributions']) };
   });
   await setDirectory(directory);
   await saveRenewal({ ...renewal, amount, memberIds: members.map(m => m.id), status: 'confirmed', ...handled });

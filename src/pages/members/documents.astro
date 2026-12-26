@@ -3,19 +3,11 @@ export const prerender = false;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import '../../styles/global.css';
 import { getDocuments } from '../../lib/membersStore';
+import { OFFICIAL_DOCS } from '../../lib/officialDocs';
 
 const documents = (await getDocuments()).slice()
   .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
 const committees = [...new Set(documents.map(d => d.committee))].sort();
-
-// Founding documents still hosted on the old members site.
-const OLD_FILES = 'https://members.portlandhumanists.org/sites/default/files';
-const foundingDocs = [
-  { label: 'Bylaws (Dec 2021)', href: `${OLD_FILES}/PDF/Bylaws12-5-21.pdf` },
-  { label: 'Policy Manual (Nov 2017)', href: `${OLD_FILES}/PDF/HGP-PolicyManual5Nov2017.pdf` },
-  { label: "Robert Sanford's History of HGP", href: `${OLD_FILES}/PDF/HGPhistory.pdf` },
-  { label: 'AHA Charter (1983)', href: `${OLD_FILES}/PDF/1983%20AHA%20Charter%20to%20HGP.pdf` },
-];
 
 function formatDate(iso?: string): string {
   if (!iso) return '';
@@ -32,21 +24,21 @@ function formatDate(iso?: string): string {
         Members Area
       </a>
       <h1 class="text-4xl font-bold mb-2">Board & Committee Documents</h1>
-      <p class="text-[var(--hgp-on-primary)]">Meeting minutes and founding documents.</p>
+      <p class="text-[var(--hgp-on-primary)]">Meeting minutes and official documents.</p>
     </div>
   </section>
 
   <section class="py-12 bg-white">
     <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="bg-neutral-50 rounded-xl p-6 mb-10">
-        <h2 class="text-lg font-bold text-neutral-900 mb-3">Founding documents</h2>
+        <h2 class="text-lg font-bold text-neutral-900 mb-3">Official documents</h2>
         <ul class="space-y-1.5">
-          {foundingDocs.map(doc => (
+          {OFFICIAL_DOCS.map(doc => (
             <li>
-              <a href={doc.href} target="_blank" rel="noopener noreferrer"
+              <a href={`/api/members/document/${doc.id}`} target="_blank" rel="noopener noreferrer"
                 class="text-[var(--hgp-primary)] hover:underline inline-flex items-center gap-2">
                 <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                {doc.label}
+                {doc.title}
               </a>
             </li>
           ))}

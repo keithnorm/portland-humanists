@@ -54,15 +54,15 @@ const types = [
           <p class="text-neutral-600">Someone from HGP will confirm it, and your new renewal date will show on <a href={`/members/profile?id=${encodeURIComponent(me.id)}`} class="text-[var(--hgp-primary)] underline">My Profile</a>.</p>
           {pending.paypalOrderId && <p class="text-neutral-600">Payment number: {pending.paypalOrderId}</p>}
         </div>
-      ) : me.lifetime ? (
-        <div class="rounded-xl bg-[var(--hgp-surface)] p-6 space-y-3">
-          <h2 class="text-2xl font-bold text-neutral-900">You're a lifetime member</h2>
-          <p>You never need to renew. Thank you for your support!</p>
-          <p>If you'd like to give, you can <a href="/contribute" class="text-[var(--hgp-primary)] underline">make a donation</a> any time.</p>
-        </div>
       ) : (
         <form id="renew-form" data-paypal={paypalClientId} class="space-y-8">
           <input type="hidden" name="memberId" value={me.id} />
+          {me.lifetime && (
+            <div class="rounded-xl bg-[var(--hgp-surface)] p-6 space-y-2">
+              <h2 class="text-2xl font-bold text-neutral-900">You're a lifetime member</h2>
+              <p>You stay a member even if you miss a renewal. We still hope you'll renew and give what you can each year.</p>
+            </div>
+          )}
           <fieldset>
             <legend class="text-xl font-bold text-neutral-900 mb-3">Type of membership</legend>
             <div class="space-y-3">
@@ -88,6 +88,20 @@ const types = [
               <span aria-hidden="true">$</span>
               <input id="amount" name="amount" type="number" inputmode="decimal" min="0" step="0.01" value="50" class={`${input} max-w-40`} />
             </div>
+          </div>
+
+          <div class="space-y-4">
+            <p class="text-neutral-700">Humanism is a nontheistic philosophy that affirms the dignity and worth of every human being, encourages science, reason and free inquiry, and promotes ethical principles and compassion.</p>
+            <label class="flex items-start gap-3 cursor-pointer">
+              <input id="agree" type="checkbox" required class="mt-1.5" />
+              <span class="font-semibold text-neutral-900">I am (or we are) in agreement with the HGP philosophy as stated above. (Required)</span>
+            </label>
+            {!me.lifetime && (
+              <label class="flex items-start gap-3 cursor-pointer">
+                <input type="checkbox" name="wantsLifetime" value="yes" class="mt-1.5" />
+                <span><span class="font-semibold text-neutral-900">I'd like to be a lifetime member. (Optional)</span> <span class="text-neutral-700">Check this if you believe you've been a member for at least five years in a row. You'd stay a member even if you miss a renewal.</span></span>
+              </label>
+            )}
           </div>
 
           <div id="pay">
@@ -123,6 +137,7 @@ const types = [
     const pay = document.getElementById('pay')!;
     const free = document.getElementById('free') as HTMLButtonElement;
     const partner = document.getElementById('partner');
+    const agree = document.getElementById('agree') as HTMLInputElement;
     const value = () => Number(amount.value || 0);
 
     const refresh = () => {
@@ -185,7 +200,10 @@ const types = [
       if (!paypal) return void setTimeout(renderPayPal, 200);
       let paid = '';
       paypal.Buttons({
-        onClick: () => { notice.hidden = true; },
+        onClick: (_: unknown, actions: any) => {
+          notice.hidden = true;
+          return form.reportValidity() ? actions.resolve() : actions.reject();
+        },
         createOrder: (_: unknown, actions: any) => {
           paid = value().toFixed(2);
           return actions.order.create({ purchase_units: [{ description: 'HGP Membership Renewal', amount: { value: paid } }] });

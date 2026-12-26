@@ -1,0 +1,47 @@
+---
+export const prerender = false;
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/global.css';
+import { getDirectory } from '../../lib/membersStore';
+import { visibleMember } from '../../lib/memberView';
+
+// Everyone sees the same page here, so hidden details stay hidden even for admins.
+const people = (await getDirectory()).map(m => visibleMember(m))
+  .filter(m => m.interests?.trim())
+  .sort((a, b) => a.interests!.localeCompare(b.interests!, 'en', { sensitivity: 'base' }));
+---
+
+<BaseLayout title="Who to Contact - Humanists of Greater Portland">
+  <section class="hgp-cta text-white py-12">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      <a href="/members" class="inline-flex items-center gap-2 text-[var(--hgp-on-primary)] hover:text-white mb-4 transition-colors">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
+        Members Area
+      </a>
+      <h1 class="text-4xl font-bold mb-2">Who to Contact</h1>
+      <p class="text-[var(--hgp-on-primary)]">Members who help run HGP and its activities, and what each one does.</p>
+    </div>
+  </section>
+
+  <section class="py-12 bg-white">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      {people.length === 0 && <p class="text-neutral-600">Nobody is listed yet.</p>}
+      <ul class="divide-y divide-neutral-200">
+        {people.map(m => (
+          <li class="py-5 grid sm:grid-cols-2 gap-x-8 gap-y-2">
+            <div>
+              <p class="text-lg font-bold text-neutral-900">{m.interests}</p>
+              <a href={`/members/member/${encodeURIComponent(m.id)}`} class="text-[var(--hgp-primary)] underline underline-offset-4">{m.name}</a>
+            </div>
+            <div class="break-words">
+              {m.phone && <p><a href={`tel:${m.phone.replace(/[^\d+]/g, '')}`} class="text-[var(--hgp-primary)] underline underline-offset-4">{m.phone}</a></p>}
+              {m.email && <p><a href={`mailto:${m.email}`} class="text-[var(--hgp-primary)] underline underline-offset-4">{m.email}</a></p>}
+              {!m.phone && !m.email && <p class="text-neutral-600">No contact information shared</p>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p class="text-neutral-600 mt-8">Is your own entry missing or out of date? Change "Your HGP roles or activities" in <a href="/members/profile" class="text-[var(--hgp-primary)] underline underline-offset-4">My Profile</a>.</p>
+    </div>
+  </section>
+</BaseLayout>
