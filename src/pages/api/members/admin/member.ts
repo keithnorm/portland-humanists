@@ -10,7 +10,7 @@ import { SESSION_COOKIE } from '../../../../lib/identity';
 
 export const prerender = false;
 
-const TEXT_FIELDS = ['name', 'email', 'phone', 'address', 'city', 'state', 'interests', 'memberSince'] as const;
+const TEXT_FIELDS = ['name', 'email', 'phone', 'address', 'city', 'state', 'zip', 'interests', 'memberSince'] as const;
 const LOGGED: (keyof MemberRecord)[] = [...TEXT_FIELDS, 'otherEmails', 'lastRenewed', 'lifetime', 'voting', 'contributions', 'hidden'];
 
 // Admin add / edit / remove of any member record (RFP #1: "Admin is allowed

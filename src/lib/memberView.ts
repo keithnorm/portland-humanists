@@ -12,6 +12,8 @@ export function visibleMember(m: MemberRecord, showHidden = false): VisibleMembe
   const { contributions: _c, lastRenewed: _r, otherEmails: _o, voting: _v, ...view } = m;
   if (showHidden) return view;
   for (const key of m.hidden ?? []) delete (view as Record<string, unknown>)[key === 'photo' ? 'hasPhoto' : key];
+  // A ZIP code gives away roughly where someone lives, so it follows these.
+  if (m.hidden?.includes('address') || m.hidden?.includes('city')) delete view.zip;
   delete view.hidden;
   return view;
 }

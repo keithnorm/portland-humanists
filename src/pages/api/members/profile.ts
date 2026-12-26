@@ -7,7 +7,7 @@ import { HIDEABLE } from '../../../lib/memberFields';
 
 export const prerender = false;
 
-const EDITABLE = ['phone', 'address', 'city', 'state', 'interests'] as const;
+const EDITABLE = ['phone', 'address', 'city', 'state', 'zip', 'interests'] as const;
 /** Fields recorded in the change log for a member's own edits. */
 const LOGGED: (keyof MemberRecord)[] = ['name', ...EDITABLE, 'hasPhoto', 'hidden'];
 

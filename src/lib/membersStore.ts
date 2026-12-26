@@ -21,6 +21,7 @@ export interface MemberRecord {
   address?: string;
   city?: string;
   state?: string;
+  zip?: string;
   memberSince?: string;
   interests?: string;
   /** Lifetime member (set by admins only; always visible to members). */

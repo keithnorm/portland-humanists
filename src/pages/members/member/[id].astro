@@ -18,7 +18,7 @@ const m = visibleMember(record, viewer.isAdmin && !isMine);
 const photo = photoUrl(m);
 const hiddenTag = (...keys: string[]) => keys.some(k => m.hidden?.includes(k));
 
-const place = [m.city, m.state].filter(Boolean).join(', ');
+const place = [[m.city, m.state].filter(Boolean).join(', '), m.zip].filter(Boolean).join(' ');
 const address = [m.address, place].filter(Boolean);
 const mapQuery = m.address ? encodeURIComponent(address.join(', ')) : null;
 ---

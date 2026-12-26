@@ -12,6 +12,7 @@ export const FIELD_LABELS: Record<string, string> = {
   address: 'Street address',
   city: 'City',
   state: 'State',
+  zip: 'ZIP code',
   interests: 'HGP roles / activities',
   memberSince: 'Joined',
   lastRenewed: 'Last renewed',

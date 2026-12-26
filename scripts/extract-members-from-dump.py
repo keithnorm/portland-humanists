@@ -22,6 +22,7 @@ FIELD_TABLES = {
     'field_address': 'address',
     'field_city': 'city',
     'field_state': 'state',
+    'field_zip': 'zip',
     'field_participation': 'interests',
     'field_status': 'status',
 }
