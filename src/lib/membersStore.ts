@@ -126,6 +126,32 @@ export interface RenewalRecord {
   handledAt?: string;
 }
 
+/** Someone who filled in the public Join form, waiting for an admin. */
+export interface SignupRecord {
+  /** The PayPal order number, or free-<uuid> when nothing was paid. */
+  id: string;
+  at: string;
+  name: string;
+  email: string;
+  phone?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  zip?: string;
+  type: 'individual' | 'joint' | 'limited' | 'newsletter';
+  partnerName?: string;
+  partnerPhone?: string;
+  /** As reported by the browser. An admin checks it against PayPal. */
+  amount: number;
+  paypalOrderId?: string;
+  wantsLifetime?: boolean;
+  volunteer?: boolean;
+  status: 'pending' | 'approved' | 'dismissed';
+  memberIds?: string[];
+  handledBy?: string;
+  handledAt?: string;
+}
+
 const STORE_NAME = 'members-data';
 const LOCAL_DIR = '.data';
 
@@ -323,6 +349,8 @@ export const getRenewal = renewals.get;
 export const saveRenewal = renewals.save;
 /** All renewals, newest first. */
 export const getRenewals = async () => (await renewals.list()).sort((a, b) => b.at.localeCompare(a.at));
+
+export const signups = recordStore<SignupRecord>('member-signups', 'join-signups');
 
 export const readings = recordStore<ReadingRecord>('member-readings', 'readings');
 

@@ -78,6 +78,12 @@ export function newsletterTitle(n: { month: string; note?: string }): string {
   return `${MONTHS[Number(month) - 1]} ${year}${n.note ? ` (${n.note})` : ''}`;
 }
 
+/** Same person's name, ignoring case, punctuation and spacing. */
+export const sameName = (a: string, b: string): boolean => {
+  const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return plain(a) === plain(b);
+};
+
 export const RENEWAL_TYPES: Record<string, string> = { individual: 'Individual', joint: 'Joint', limited: 'Limited income' };
 
 /** Today's date in Portland, YYYY-MM-DD. */

@@ -1,0 +1,101 @@
+---
+export const prerender = false;
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import MembersAdminHeader from '../../../components/MembersAdminHeader.astro';
+import '../../../styles/global.css';
+import { signups, getDirectory, findAllByEmail } from '../../../lib/membersStore';
+import { formatDay, formatMoney, pacificDay, sameName, RENEWAL_TYPES } from '../../../lib/memberFields';
+
+const all = (await signups.list()).sort((a, b) => b.at.localeCompare(a.at));
+const directory = await getDirectory();
+const pending = all.filter(s => s.status === 'pending').map(s => {
+  const matches = findAllByEmail(directory, s.email);
+  return { ...s, matches, likely: matches.find(m => sameName(m.name, s.name)) };
+});
+const handled = all.filter(s => s.status !== 'pending').slice(0, 50);
+const day = (iso: string) => formatDay(pacificDay(new Date(iso)));
+const paid = (n: number) => (n > 0 ? formatMoney(n) : 'No payment');
+const type = (t: string) => RENEWAL_TYPES[t] ?? 'Newsletter only';
+const input = 'border border-neutral-300 rounded-lg px-3 py-2';
+---
+
+<BaseLayout title="New Signups - Humanists of Greater Portland">
+  <MembersAdminHeader title="New signups" current="signups"
+    intro="People who filled in the Join form. Approving adds them to the member list and emails them a link to set up their login." />
+
+  <section class="py-10 bg-white">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+      <h2 class="text-2xl font-bold text-neutral-900 mb-2">Waiting for approval ({pending.length})</h2>
+      <p class="text-neutral-600 mb-6">{pending.length ? 'Members can see each other\'s contact information, so please only approve people who look genuine. If they paid, check that it arrived in PayPal.' : 'Nobody is waiting.'}</p>
+      <div class="space-y-5">
+        {pending.map(s => (
+          <div class="rounded-xl border border-neutral-300 p-5">
+            <h3 class="text-xl font-bold text-neutral-900">{s.name}{s.partnerName && ` and ${s.partnerName}`}</h3>
+            <p class="text-neutral-700 mt-1">{type(s.type)} · {paid(s.amount)} · {day(s.at)}</p>
+            <p class="text-neutral-700 mt-2 break-words">{[s.email, s.phone].filter(Boolean).join(' · ')}</p>
+            <p class="text-neutral-700">{[s.address, [s.city, s.state].filter(Boolean).join(', '), s.zip].filter(Boolean).join(' · ')}</p>
+            {s.paypalOrderId && <p class="text-neutral-600 mt-1">PayPal payment number: <span class="font-mono">{s.paypalOrderId}</span></p>}
+            {s.volunteer && <p class="text-neutral-700 mt-1">Interested in volunteering.</p>}
+            {s.wantsLifetime && <p class="text-neutral-700 mt-1">Says they've been a member for five years or more, and would like to be a <strong>lifetime member</strong>.</p>}
+            <form method="POST" action="/api/members/admin/signup" class="mt-4 space-y-4">
+              <input type="hidden" name="id" value={s.id} />
+              {s.type === 'newsletter' ? (
+                <p class="text-neutral-700">They only want the newsletter, so they don't get a login. Add them to your newsletter mailing list, then mark this as done.</p>
+              ) : (
+                <>
+                  {s.matches.length > 0 && (
+                    <label class="block rounded-lg bg-[var(--hgp-gold-soft)] p-4 text-neutral-900">
+                      <span class="font-semibold">This email is already on the member list.</span> Who is this?
+                      <select name="memberId" class={`${input} mt-2 block w-full bg-white`}>
+                        {s.matches.map(m => <option value={m.id} selected={m === s.likely}>{m.name}, already a member (renew them)</option>)}
+                        <option value="" selected={!s.likely}>{s.name}, a new member who shares that email</option>
+                      </select>
+                    </label>
+                  )}
+                  <div class="flex flex-wrap items-end gap-4">
+                    {s.paypalOrderId && (
+                      <label class="text-neutral-700">Amount in PayPal<br />
+                        <input name="amount" type="number" min="0" step="0.01" value={s.amount.toFixed(2)} class={`${input} w-32`} />
+                      </label>
+                    )}
+                    {s.partnerName && (
+                      <label class="text-neutral-700 flex-1 min-w-56">{s.partnerName}'s own email (optional)<br />
+                        <input name="partnerEmail" type="email" placeholder="Blank means they share a login" class={`${input} w-full`} />
+                      </label>
+                    )}
+                  </div>
+                  {s.wantsLifetime && (
+                    <label class="flex items-center gap-2 text-neutral-900"><input type="checkbox" name="lifetime" value="yes" /> {s.partnerName ? 'Make both lifetime members' : 'Make them a lifetime member'}</label>
+                  )}
+                </>
+              )}
+              <div class="flex flex-wrap items-center gap-5">
+                <button type="submit" name="op" value="approve" class="bg-[var(--hgp-primary)] text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-[var(--hgp-mid)]">{s.type === 'newsletter' ? 'Mark as done' : 'Approve and send login link'}</button>
+                <button type="submit" name="op" value="dismiss" formnovalidate data-confirm={`Dismiss the signup from ${s.name}? They won't be added or emailed.`} class="text-red-700 font-semibold hover:underline">Dismiss</button>
+              </div>
+            </form>
+          </div>
+        ))}
+      </div>
+
+      {handled.length > 0 && (
+        <div class="mt-14 pt-8 border-t border-neutral-200">
+          <h2 class="text-2xl font-bold text-neutral-900 mb-4">Recently handled</h2>
+          <ul class="divide-y divide-neutral-200">
+            {handled.map(s => (
+              <li class="py-3">
+                <span class="font-medium text-neutral-900">{s.name}{s.partnerName && ` and ${s.partnerName}`}</span>
+                <span class="text-neutral-600"> · {type(s.type)} · {paid(s.amount)} · {day(s.at)} · {s.status === 'approved' ? 'Approved' : 'Dismissed'} by {s.handledBy}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('button[data-confirm]').forEach(b =>
+    b.addEventListener('click', e => { if (!confirm(b.dataset.confirm)) e.preventDefault(); }));
+</script>

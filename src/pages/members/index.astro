@@ -3,12 +3,14 @@ export const prerender = false;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import LogoutButton from '../../components/LogoutButton.astro';
 import '../../styles/global.css';
-import { getRenewals } from '../../lib/membersStore';
+import { getRenewals, signups } from '../../lib/membersStore';
 
 const member = Astro.locals.member!;
 const message = Astro.url.searchParams.get('msg');
 
 const waiting = member.isAdmin ? (await getRenewals()).filter(r => r.status === 'pending').length : 0;
+
+const joining = member.isAdmin ? (await signups.list()).filter(s => s.status === 'pending').length : 0;
 
 const features = [
   {
@@ -68,7 +70,7 @@ const features = [
   ...(member.isAdmin ? [{
     href: '/members/admin',
     title: 'Site Administration',
-    description: 'Manage members, renewals, contacts, videos, minutes and newsletters, and see who changed what.',
+    description: 'Approve new signups, manage members, renewals, contacts, videos, minutes and newsletters, and see who changed what.',
     icon: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065zM15 12a3 3 0 11-6 0 3 3 0 016 0z',
   }] : []),
 ];
@@ -99,6 +101,11 @@ const whatsNew = [
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
       {message && (
         <div class="mb-8 bg-[var(--hgp-gold-soft)] border border-[var(--hgp-gold)]/40 text-neutral-800 rounded-lg px-4 py-3">{message}</div>
+      )}
+      {joining > 0 && (
+        <a href="/members/admin/signups" class="block mb-4 rounded-lg bg-[var(--hgp-gold-soft)] border border-[var(--hgp-gold)]/40 px-5 py-4 font-semibold text-neutral-900 hover:underline">
+          {joining === 1 ? '1 new signup is' : `${joining} new signups are`} waiting for approval →
+        </a>
       )}
       {waiting > 0 && (
         <a href="/members/admin/renewals" class="block mb-8 rounded-lg bg-[var(--hgp-gold-soft)] border border-[var(--hgp-gold)]/40 px-5 py-4 font-semibold text-neutral-900 hover:underline">

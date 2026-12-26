@@ -330,7 +330,11 @@ export function JoinVisualEditor({ query, variables, data }: Props) {
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
                     <h3 className="text-2xl font-bold text-neutral-900 mb-2">Welcome to HGP!</h3>
-                    <p className="text-neutral-600 mb-4">Your membership has been submitted. We're glad to have you!</p>
+                    <p className="text-neutral-600 mb-4">We have your details, and we're glad to have you!</p>
+                    <div id="joinNext" className="max-w-md mx-auto mb-6 rounded-lg bg-[var(--hgp-surface)] p-5 text-lg text-neutral-900 text-left">
+                      <p className="font-semibold mb-1">What happens next</p>
+                      <p>Someone from HGP will approve your membership. Then we'll email you a link to set up your login for the members area. If you don't see it after a few days, check your spam folder or email us.</p>
+                    </div>
                     <p className="text-sm text-neutral-500">
                       Questions? Email{' '}
                       <a href="mailto:info@portlandhumanists.org" className="text-[var(--hgp-primary)] underline">

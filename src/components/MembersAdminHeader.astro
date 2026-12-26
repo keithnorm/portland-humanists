@@ -1,9 +1,10 @@
 ---
-interface Props { title: string; intro?: string; current: 'members' | 'videos' | 'minutes' | 'newsletters' | 'renewals' | 'contacts' | 'log' }
+interface Props { title: string; intro?: string; current: 'members' | 'videos' | 'minutes' | 'newsletters' | 'renewals' | 'contacts' | 'signups' | 'log' }
 const { title, intro, current } = Astro.props;
 const message = Astro.url.searchParams.get('msg');
 const tabs = [
   { key: 'members', label: 'Members', href: '/members/admin' },
+  { key: 'signups', label: 'New signups', href: '/members/admin/signups' },
   { key: 'renewals', label: 'Renewals', href: '/members/admin/renewals' },
   { key: 'contacts', label: 'Contacts', href: '/members/admin/contacts' },
   { key: 'videos', label: 'Videos', href: '/members/admin/videos' },

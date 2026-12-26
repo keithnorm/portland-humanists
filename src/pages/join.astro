@@ -107,21 +107,33 @@ const netlifyFieldNames = [...new Set([...fixedFields, ...personalFieldNames, ..
     const formSection = document.getElementById('membershipFormSection');
     const thankYouSection = document.getElementById('thankYouSection');
     if (formSection) formSection.style.display = 'none';
+    // Newsletter-only subscribers don't get a login.
+    const next = document.getElementById('joinNext');
+    if (next && new FormData(form).get('membershipType') === 'newsletter') next.style.display = 'none';
     if (thankYouSection) {
       thankYouSection.style.display = 'block';
       thankYouSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }
 
-  // Send the form to Netlify, trying a few times. Resolves to whether it was
-  // actually accepted, so nobody is thanked for details we never received.
+  const requestId = crypto.randomUUID();
+
+  // Send the details to two places: the members area, where an admin approves
+  // the signup, and Netlify Forms, as a backup. Tries each a few times, and
+  // resolves to whether at least one has them, so nobody is thanked for
+  // details we never received.
   async function sendDetails(paypalOrderId) {
-    const body = new URLSearchParams({ 'form-name': 'membershipForm', paypalOrderId });
+    const body = new URLSearchParams({ 'form-name': 'membershipForm', paypalOrderId, requestId });
     for (const [key, val] of new FormData(form).entries()) body.append(key, val.toString());
+    const results = await Promise.all(['/api/join', '/'].map(url => post(url, body)));
+    return results.includes(true);
+  }
+
+  async function post(url, body) {
     for (const wait of [0, 1500, 4000]) {
       if (wait) await new Promise(resolve => setTimeout(resolve, wait));
       try {
-        const res = await fetch('/', {
+        const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: body.toString(),
