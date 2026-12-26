@@ -72,6 +72,16 @@ const features = [
   }] : []),
 ];
 
+
+// Shown while the committee reviews the test site. Update or remove at launch.
+const whatsNew = [
+  { href: '/members/renew', title: 'Renew online', detail: 'Pay by PayPal or card, or renew without a payment.' },
+  { href: '/members/newsletters', title: 'Newsletters', detail: 'Every issue back to May 2013.' },
+  { href: '/members/readings', title: 'Sunday reading sign-ups', detail: 'The next ten Sundays, always up to date.' },
+  { href: '/members/directory', title: 'A page for each member', detail: 'Click any name in the Membership List.' },
+  { href: '/members/contacts', title: 'Who to Contact', detail: 'Who runs what at HGP, and how to reach them.' },
+  { href: '/members/calendar', title: 'Both calendars in one', detail: 'Public and members-only events together.' },
+];
 ---
 
 <BaseLayout title="Members - Humanists of Greater Portland">
@@ -95,13 +105,21 @@ const features = [
           {waiting === 1 ? '1 renewal is' : `${waiting} renewals are`} waiting for an administrator to confirm →
         </a>
       )}
-      <a href="/members/rfp" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-10 rounded-xl border-2 border-dashed border-[var(--hgp-primary)]/30 bg-[var(--hgp-surface)] px-6 py-5 hover:border-[var(--hgp-primary)]/60 transition-colors">
-        <span>
-          <span class="block font-bold text-neutral-900">Reviewing this for the Communication Committee?</span>
-          <span class="text-neutral-600 text-sm">See how each item in the members-site RFP maps to this prototype, and what's still open.</span>
-        </span>
-        <span class="font-semibold text-[var(--hgp-primary)] whitespace-nowrap">RFP checklist →</span>
-      </a>
+      <section aria-labelledby="whats-new" class="mb-10 rounded-xl bg-[var(--hgp-surface)] p-6">
+        <h2 id="whats-new" class="text-2xl font-bold text-neutral-900">What's new</h2>
+        <p class="text-neutral-600 mt-1 mb-4">Added since the Communication Committee's December meeting:</p>
+        <ul class="grid md:grid-cols-2 gap-x-10 gap-y-3">
+          {whatsNew.map(n => (
+            <li>
+              <a href={n.href} class="font-semibold text-[var(--hgp-primary)] underline underline-offset-4">{n.title}</a>
+              <span class="block text-neutral-700">{n.detail}</span>
+            </li>
+          ))}
+        </ul>
+        <p class="mt-5 pt-4 border-t border-[var(--hgp-primary)]/20 text-neutral-700">
+          On the committee? See the <a href="/members/rfp" class="text-[var(--hgp-primary)] underline underline-offset-4">RFP checklist</a> for what's done and what's still open.
+        </p>
+      </section>
       <div class="grid md:grid-cols-3 gap-6">
         {features.map(f => (
           <a href={f.href} class="block bg-neutral-50 rounded-xl p-8 hover:shadow-lg transition-shadow">
