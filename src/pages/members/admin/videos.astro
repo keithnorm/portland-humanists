@@ -12,10 +12,17 @@ const videos = (await getVideos()).slice()
 
 <BaseLayout title="Manage Videos - Humanists of Greater Portland">
   <MembersAdminHeader title="Videos" current="videos"
-    intro="The members-only library. Add a recording by pasting its Vimeo or YouTube link, including private Vimeo links. Public recordings on program pages are managed in Tina as before." />
+    intro="The members-only library. Add a recording by pasting its Vimeo or YouTube link, including private Vimeo links." />
 
   <section class="py-10 bg-white">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <p class="mb-6 rounded-lg bg-[var(--hgp-gold-soft)] border border-[var(--hgp-gold)]/40 px-5 py-4 text-neutral-900">
+        <strong>Can anyone watch it, or only members?</strong>
+        If it's <strong>only for members</strong>, add it here.
+        If it's a Sunday program that <strong>anyone can watch</strong>, add it to the program on the public website instead:
+        <a href="/admin/index.html#/collections/events/~" target="_blank" rel="noopener" class="font-semibold text-[var(--hgp-primary)] underline">open Sunday Programs ↗</a>.
+        It will show up in the members' Video Library too.
+      </p>
       <div class="flex flex-col sm:flex-row sm:items-center gap-4 justify-between mb-6">
         <input id="video-search" type="search" placeholder={`Search ${videos.length} videos…`}
           class="w-full sm:w-96 border border-neutral-300 rounded-lg px-4 py-2.5" />
