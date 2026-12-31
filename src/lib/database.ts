@@ -89,3 +89,24 @@ export async function changeRecords<T extends { id: string }>(kind: Kind, change
     }
   });
 }
+
+/** For netlify/functions/load-members.ts. A kind that already has records is
+    left alone unless `replace`, which overwrites matching ids and deletes none.
+    Returns what happened to each kind. */
+export async function loadRecords(lists: Record<string, { id: string }[]>, replace: boolean): Promise<Record<string, string>> {
+  return transaction(async run => {
+    const result: Record<string, string> = {};
+    for (const [kind, list] of Object.entries(lists)) {
+      const count = async () => Number((await run('SELECT count(*)::text AS data FROM records WHERE kind = $1', [kind]))[0]!.data);
+      const already = await count();
+      if (already && !replace) { result[kind] = `skipped, ${already} already there`; continue; }
+      await run(
+        `INSERT INTO records (kind, id, data)
+         SELECT $1, r.id, r.data::json FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS r(id, data, n) ORDER BY r.n
+         ON CONFLICT (kind, id) DO UPDATE SET data = excluded.data, updated_at = now()`,
+        [kind, list.map(r => r.id), list.map(r => JSON.stringify(r))]);
+      result[kind] = `${list.length} loaded, ${await count()} in the database`;
+    }
+    return result;
+  });
+}
