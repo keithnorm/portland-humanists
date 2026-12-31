@@ -6,6 +6,7 @@ import {
 } from '../../../../lib/membersStore';
 import { HIDEABLE } from '../../../../lib/memberFields';
 import { removeMember } from '../../../../lib/removeMember';
+import { emailContactChange } from '../../../../lib/committeeEmail';
 import { memberLogin } from '../../../../lib/memberLogins';
 import { SESSION_COOKIE } from '../../../../lib/identity';
 
@@ -14,8 +15,8 @@ export const prerender = false;
 const TEXT_FIELDS = ['name', 'email', 'phone', 'address', 'city', 'state', 'zip', 'interests', 'memberSince'] as const;
 const LOGGED: (keyof MemberRecord)[] = [...TEXT_FIELDS, 'otherEmails', 'lastRenewed', 'lifetime', 'voting', 'contributions', 'hidden'];
 
-// Admin add / edit / remove of any member record (RFP #1: "Admin is allowed
-// to add/delete/view/edit users"). Every change is written to the change log.
+// Admin edit / remove of any member record. People are added by approving a
+// signup or from the spreadsheet. Every change is written to the change log.
 export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }) => {
   const admin = locals.member!;
   const form = await request.formData();
@@ -46,17 +47,16 @@ export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }
     return redirect(`/members/admin/member?id=${encodeURIComponent(target.id)}&msg=${encodeURIComponent(msg)}`, 303);
   }
 
-  const isNew = !id;
-  let rec: MemberRecord | undefined = isNew ? undefined : directory.find(m => m.id === id);
-  if (!isNew && !rec) return redirect('/members/admin?msg=' + encodeURIComponent('Member not found.'), 303);
+  const rec = directory.find(m => m.id === id);
+  if (!rec) return redirect('/members/admin?msg=' + encodeURIComponent('Member not found.'), 303);
 
   const name = String(form.get('name') ?? '').trim();
   const email = String(form.get('email') ?? '').trim().toLowerCase();
   const back = (msg: string) =>
-    redirect(`/members/admin/member${isNew ? '' : `?id=${encodeURIComponent(id)}`}${isNew ? '?' : '&'}msg=${encodeURIComponent(msg)}`, 303);
+    redirect(`/members/admin/member?id=${encodeURIComponent(id)}&msg=${encodeURIComponent(msg)}`, 303);
   if (!name) return back('Not saved: a name is required.');
   // A few long-time members have no email. That's fine, but they can't log in.
-  if (!email && rec?.email) return back('Not saved: please keep an email address for this member.');
+  if (!email && rec.email) return back('Not saved: please keep an email address for this member.');
   if (email && !/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(email)) return back('Not saved: please enter one valid email address. Extra addresses go in "Other login emails".');
   const otherEmails = [...new Set(String(form.get('otherEmails') ?? '').toLowerCase().split(/[\s,;]+/)
     .filter(e => e.includes('@') && e !== email))].slice(0, 5);
@@ -65,31 +65,35 @@ export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }
 
   // A login is matched to its member by email, so they have to move together.
   // Leave a login alone if someone else shares it, or if this member keeps it.
-  const oldEmail = rec?.email?.trim().toLowerCase();
+  const oldEmail = rec.email?.trim().toLowerCase();
   if (oldEmail && oldEmail !== email && !otherEmails.includes(oldEmail)
-    && !shares.length && !emailsOf(rec!).includes(email)
+    && !shares.length && !emailsOf(rec).includes(email)
     && !findAllByEmail(directory, oldEmail).some(m => m.id !== id)) {
     const result = await memberLogin(url.origin, token, { op: 'email', email: oldEmail, newEmail: email });
     if (!result.ok) return back(`Not saved: ${result.error}`);
     await changeOldSiteLoginEmail(oldEmail, email);
   }
 
-  rec ??= { id: `m-${crypto.randomUUID().slice(0, 8)}`, name, email };
-  const before: Partial<MemberRecord> = isNew ? {} : structuredClone(rec);
+  const before = structuredClone(rec);
 
+  // Once someone is matched to the committee's spreadsheet, these come from it.
+  const fromSheet = Boolean(rec.sheetKey);
   for (const key of TEXT_FIELDS) {
+    if (key === 'memberSince' && fromSheet) continue;
     const value = String(form.get(key) ?? '').trim().slice(0, 200);
     if (value) (rec as unknown as Record<string, string>)[key] = key === 'email' ? value.toLowerCase() : value;
     else if (key !== 'name' && key !== 'email') delete rec[key];
   }
   if (otherEmails.length) rec.otherEmails = otherEmails;
   else delete rec.otherEmails;
-  const renewed = String(form.get('lastRenewed') ?? '').trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(renewed)) rec.lastRenewed = renewed;
-  else delete rec.lastRenewed;
-  for (const flag of ['lifetime', 'voting'] as const) {
-    if (form.get(flag) !== null) rec[flag] = true;
-    else delete rec[flag];
+  if (!fromSheet) {
+    const renewed = String(form.get('lastRenewed') ?? '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(renewed)) rec.lastRenewed = renewed;
+    else delete rec.lastRenewed;
+    for (const flag of ['lifetime', 'voting'] as const) {
+      if (form.get(flag) !== null) rec[flag] = true;
+      else delete rec[flag];
+    }
   }
   rec.hidden = HIDEABLE.filter(key => form.get(`hide_${key}`) !== null);
   if (!rec.hidden.length) delete rec.hidden;
@@ -114,18 +118,13 @@ export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }
   await members.save(rec);
   await logChanges([{
     at: now, ...by, memberId: rec.id, memberName: rec.name,
-    action: isNew ? 'add' : 'edit',
+    action: 'edit',
     changes: diffRecords(before, rec, LOGGED),
   }]);
 
-  let msg = isNew ? `Added ${rec.name}.` : 'Saved.';
+  await emailContactChange(url.origin, before, rec, admin);
+
+  let msg = 'Saved.';
   if (shares.length) msg += ` They share a login with ${shares.join(' and ')}.`;
-  if (isNew && !email) msg += ' Without an email address they can\'t log in.';
-  else if (isNew && form.get('invite') !== null) {
-    const result = await memberLogin(url.origin, token, { op: 'invite', email: rec.email, name: rec.name });
-    msg += !result.ok ? ` The login invitation wasn't sent (${result.error}) Use "Send login invitation" below to retry.`
-      : result.login === 'active' ? ' They already have a working login.'
-      : ` A login invitation is on its way to ${rec.email}.`;
-  }
   return redirect(`/members/admin/member?id=${encodeURIComponent(rec.id)}&msg=${encodeURIComponent(msg)}`, 303);
 };

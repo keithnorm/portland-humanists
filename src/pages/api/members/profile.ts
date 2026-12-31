@@ -3,8 +3,8 @@ import {
   getDirectory, members, findAllByEmail, diffRecords, logChanges, savePhoto, deletePhoto,
   type MemberRecord,
 } from '../../../lib/membersStore';
-import { HIDEABLE, label } from '../../../lib/memberFields';
-import { emailCommittee } from '../../../lib/committeeEmail';
+import { HIDEABLE } from '../../../lib/memberFields';
+import { emailContactChange } from '../../../lib/committeeEmail';
 
 export const prerender = false;
 
@@ -72,18 +72,6 @@ export const POST: APIRoute = async ({ request, locals, redirect, url }) => {
     changes: diffRecords(before, me, LOGGED),
   }]);
 
-  // The committee keeps its own copy of these in a spreadsheet.
-  const theirs = diffRecords(before, me, ['name', 'phone', 'address', 'city', 'state', 'zip']);
-  if (theirs.length) {
-    await emailCommittee(url.origin, {
-      id: `change-${crypto.randomUUID()}`, at: new Date().toISOString(), name: me.name, email: member.email,
-      subject: `Contact info changed: ${me.name}`,
-      message: [
-        `${before.name} updated their contact info on the website:`, '',
-        ...theirs.map(c => `${label(c.field)}: ${c.to || '(removed)'} (was ${c.from || 'blank'})`),
-        '', 'Please update the membership spreadsheet to match.',
-      ].join('\n'),
-    });
-  }
+  await emailContactChange(url.origin, before, me, member);
   return back('Profile saved.');
 };

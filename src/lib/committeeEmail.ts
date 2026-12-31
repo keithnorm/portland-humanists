@@ -5,7 +5,8 @@
  * job can resend anything that failed.
  */
 import fs from 'node:fs/promises';
-import { committeeOutbox, type CommitteeEmail } from './membersStore';
+import { committeeOutbox, diffRecords, type CommitteeEmail, type MemberRecord } from './membersStore';
+import { label } from './memberFields';
 
 async function deliver(origin: string, mail: CommitteeEmail): Promise<boolean> {
   try {
@@ -44,4 +45,21 @@ export async function resendCommitteeEmails(origin: string): Promise<number> {
   let sent = 0;
   for (const mail of waiting.slice(0, 20)) if (await deliver(origin, mail)) sent++;
   return sent;
+}
+
+/** The committee keeps its own copy of these in a spreadsheet, so tell them
+    when one changes here. `by` is whoever changed it, and gets any reply. */
+export async function emailContactChange(origin: string, before: MemberRecord, after: MemberRecord, by: { name: string; email: string }): Promise<void> {
+  const changes = diffRecords(before, after, ['name', 'email', 'phone', 'address', 'city', 'state', 'zip']);
+  if (!changes.length) return;
+  const own = by.email.toLowerCase() === before.email?.toLowerCase();
+  await emailCommittee(origin, {
+    id: `change-${crypto.randomUUID()}`, at: new Date().toISOString(), name: after.name, email: by.email,
+    subject: `Contact info changed: ${after.name}`,
+    message: [
+      own ? `${before.name} updated their contact info on the website:` : `${by.name} updated ${before.name}'s contact info on the website:`, '',
+      ...changes.map(c => `${label(c.field)}: ${c.to || '(removed)'} (was ${c.from || 'blank'})`),
+      '', 'Please update the membership spreadsheet to match.',
+    ].join('\n'),
+  });
 }

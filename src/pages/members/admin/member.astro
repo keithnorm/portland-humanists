@@ -6,22 +6,22 @@ import '../../../styles/global.css';
 import { getDirectory, getChangeLog, type MemberRecord } from '../../../lib/membersStore';
 import { memberLogin } from '../../../lib/memberLogins';
 import { SESSION_COOKIE } from '../../../lib/identity';
-import { HIDEABLE, label, formatWhen, sortedContributions, photoUrl, initials } from '../../../lib/memberFields';
+import { HIDEABLE, label, formatDay, formatWhen, sortedContributions, photoUrl, initials } from '../../../lib/memberFields';
 
 const id = Astro.url.searchParams.get('id');
-const directory = await getDirectory();
-const found = id ? directory.find(m => m.id === id) : undefined;
-if (id && !found) return Astro.redirect('/members/admin?msg=' + encodeURIComponent('Member not found.'));
-const m: Partial<MemberRecord> = found ?? {};
+if (!id) return Astro.redirect('/members/admin');
+const found = (await getDirectory()).find(m => m.id === id);
+if (!found) return Astro.redirect('/members/admin?msg=' + encodeURIComponent('Member not found.'));
+const m: MemberRecord = found;
 const hidden = new Set(m.hidden ?? []);
 const contributions = sortedContributions(m.contributions);
 const rows = [...contributions, { date: '', amount: undefined, fund: '' }, { date: '', amount: undefined, fund: '' }];
-const history = found ? (await getChangeLog(found.id)).slice(0, 25) : [];
-const login = found?.email
+const history = (await getChangeLog(found.id)).slice(0, 25);
+const login = found.email
   ? await memberLogin(Astro.url.origin, Astro.cookies.get(SESSION_COOKIE)?.value, { op: 'status', email: found.email })
   : null;
 const loginState = login?.ok ? login.login : 'unknown';
-const photo = found ? photoUrl(found) : null;
+const photo = photoUrl(found);
 
 const text = [
   { key: 'name', label: 'Name', required: true },
@@ -36,22 +36,20 @@ const text = [
 const input = 'w-full border border-neutral-300 rounded-lg px-3 py-2';
 ---
 
-<BaseLayout title={`${found ? `Edit ${found.name}` : 'Add member'} - Humanists of Greater Portland`}>
-  <MembersAdminHeader title={found ? found.name : 'Add a member'} current="members" />
+<BaseLayout title={`Edit ${found.name} - Humanists of Greater Portland`}>
+  <MembersAdminHeader title={found.name} current="members" />
 
   <section class="py-10 bg-white">
     <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
       <form method="POST" action="/api/members/admin/member">
-        <input type="hidden" name="id" value={found?.id ?? ''} />
+        <input type="hidden" name="id" value={found.id} />
 
-        {found && (
-          <div class="flex items-center gap-4 mb-8">
-            {photo
-              ? <img src={photo} alt="" class="w-16 h-16 rounded-full object-cover" />
-              : <span class="w-16 h-16 rounded-full bg-[var(--hgp-surface)] text-[var(--hgp-primary)] text-lg font-semibold flex items-center justify-center">{initials(found.name)}</span>}
-            <p class="text-sm text-neutral-500">Members upload their own photo from My Profile.</p>
-          </div>
-        )}
+        <div class="flex items-center gap-4 mb-8">
+          {photo
+            ? <img src={photo} alt="" class="w-16 h-16 rounded-full object-cover" />
+            : <span class="w-16 h-16 rounded-full bg-[var(--hgp-surface)] text-[var(--hgp-primary)] text-lg font-semibold flex items-center justify-center">{initials(found.name)}</span>}
+          <p class="text-sm text-neutral-500">Members upload their own photo from My Profile.</p>
+        </div>
 
         <h2 class="text-lg font-bold text-neutral-900 mb-4">Contact info <span class="text-sm font-normal text-neutral-500">(the member can edit these too)</span></h2>
         <div class="grid sm:grid-cols-2 gap-x-6 gap-y-4 mb-4">
@@ -77,19 +75,29 @@ const input = 'w-full border border-neutral-300 rounded-lg px-3 py-2';
         </fieldset>
 
         <h2 class="text-lg font-bold text-neutral-900 mb-4">Membership <span class="text-sm font-normal text-neutral-500">(admins only)</span></h2>
-        {m.sheetKey && <p class="mb-4 rounded-lg bg-[var(--hgp-gold-soft)] px-4 py-3 text-neutral-900">These four come from the Membership Committee's spreadsheet. Change them there, because anything you change here is replaced within an hour.</p>}
-        <div class="grid sm:grid-cols-2 gap-6 mb-6 items-end">
-          <div>
-            <label class="block text-sm font-medium text-neutral-700 mb-1" for="memberSince">Joined</label>
-            <input id="memberSince" name="memberSince" value={m.memberSince ?? ''} placeholder="e.g. 2019 or 2019-04-01" class={input} />
+        {m.sheetKey ? (
+          <div class="mb-8 rounded-lg bg-[var(--hgp-surface)] px-5 py-4">
+            <dl class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-3">
+              {[['Joined', m.memberSince?.length === 10 ? formatDay(m.memberSince) : m.memberSince], ['Last renewed', m.lastRenewed && formatDay(m.lastRenewed)], ['Voting', m.voting ? 'Yes' : 'No'], ['Lifetime', m.lifetime ? 'Yes' : 'No']].map(([name, value]) => (
+                <div><dt class="text-sm text-neutral-600">{name}</dt><dd class="font-semibold text-neutral-900">{value || 'Not listed'}</dd></div>
+              ))}
+            </dl>
+            <p class="text-neutral-700">These come from the membership spreadsheet. To change them, change the spreadsheet.</p>
           </div>
-          <div>
-            <label class="block text-sm font-medium text-neutral-700 mb-1" for="lastRenewed">Last renewed</label>
-            <input id="lastRenewed" name="lastRenewed" type="date" value={m.lastRenewed ?? ''} class={input} />
+        ) : (
+          <div class="grid sm:grid-cols-2 gap-6 mb-6 items-end">
+            <div>
+              <label class="block text-sm font-medium text-neutral-700 mb-1" for="memberSince">Joined</label>
+              <input id="memberSince" name="memberSince" value={m.memberSince ?? ''} placeholder="e.g. 2019 or 2019-04-01" class={input} />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-neutral-700 mb-1" for="lastRenewed">Last renewed</label>
+              <input id="lastRenewed" name="lastRenewed" type="date" value={m.lastRenewed ?? ''} class={input} />
+            </div>
+            <label class="inline-flex items-center gap-2 text-sm font-medium text-neutral-800 pb-2"><input type="checkbox" name="voting" checked={Boolean(m.voting)} class="w-4 h-4" /> Voting member</label>
+            <label class="inline-flex items-center gap-2 text-sm font-medium text-neutral-800 pb-2"><input type="checkbox" name="lifetime" checked={Boolean(m.lifetime)} class="w-4 h-4" /> Lifetime member</label>
           </div>
-          <label class="inline-flex items-center gap-2 text-sm font-medium text-neutral-800 pb-2"><input type="checkbox" name="voting" checked={Boolean(m.voting)} class="w-4 h-4" /> Voting member</label>
-          <label class="inline-flex items-center gap-2 text-sm font-medium text-neutral-800 pb-2"><input type="checkbox" name="lifetime" checked={Boolean(m.lifetime)} class="w-4 h-4" /> Lifetime member</label>
-        </div>
+        )}
 
         <h3 class="text-sm font-semibold text-neutral-900 mb-2">Contributions <span class="font-normal text-neutral-500">(visible only to the member and admins; amount is optional; clear a row's date to delete it)</span></h3>
         <table class="w-full text-sm mb-10">
@@ -108,20 +116,13 @@ const input = 'w-full border border-neutral-300 rounded-lg px-3 py-2';
         </table>
         <datalist id="funds"><option value="General" /><option value="Scholarship" /></datalist>
 
-        {!found && (
-          <label class="flex items-start gap-3 mb-8 rounded-lg bg-[var(--hgp-surface)] px-4 py-3 text-neutral-800">
-            <input type="checkbox" name="invite" checked class="mt-1" />
-            <span><strong>Email them a link to set up their login.</strong><br />They choose their own password. You can also send it later.</span>
-          </label>
-        )}
-
         <div class="flex items-center gap-4">
-          <button type="submit" class="bg-[var(--hgp-primary)] text-white px-6 py-3 rounded-lg font-semibold hover:bg-[var(--hgp-mid)]">{found ? 'Save changes' : 'Add member'}</button>
+          <button type="submit" class="bg-[var(--hgp-primary)] text-white px-6 py-3 rounded-lg font-semibold hover:bg-[var(--hgp-mid)]">Save changes</button>
           <a href="/members/admin" class="text-neutral-600 hover:underline">Cancel</a>
         </div>
       </form>
 
-      {found?.email && (
+      {found.email && (
         <form method="POST" action="/api/members/admin/member" class="mt-10 pt-6 border-t border-neutral-200">
           <input type="hidden" name="id" value={found.id} />
           <input type="hidden" name="op" value="invite" />
@@ -138,15 +139,13 @@ const input = 'w-full border border-neutral-300 rounded-lg px-3 py-2';
         </form>
       )}
 
-      {found && (
-        <form method="POST" action="/api/members/admin/member" class="mt-10 pt-6 border-t border-neutral-200"
-          data-confirm={`Remove ${found.name} from the member list? They will no longer be able to log in. This can't be undone.`}>
-          <input type="hidden" name="id" value={found.id} />
-          <input type="hidden" name="op" value="remove" />
-          <p class="text-neutral-600 mb-3">Removing a member takes them off the list and turns off their login.</p>
-          <button type="submit" class="border-2 border-red-700 text-red-700 px-5 py-2.5 rounded-lg font-semibold hover:bg-red-50">Remove this member</button>
-        </form>
-      )}
+      <form method="POST" action="/api/members/admin/member" class="mt-10 pt-6 border-t border-neutral-200"
+        data-confirm={`Remove ${found.name} from the member list? They will no longer be able to log in. This can't be undone.`}>
+        <input type="hidden" name="id" value={found.id} />
+        <input type="hidden" name="op" value="remove" />
+        <p class="text-neutral-600 mb-3">Removing a member takes them off the list and turns off their login.</p>
+        <button type="submit" class="border-2 border-red-700 text-red-700 px-5 py-2.5 rounded-lg font-semibold hover:bg-red-50">Remove this member</button>
+      </form>
 
       {history.length > 0 && (
         <div class="mt-12 border-t border-neutral-200 pt-8">
