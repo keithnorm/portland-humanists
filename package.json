@@ -13,6 +13,7 @@
     "@astrojs/react": "^4.4.2",
     "@netlify/blobs": "^10.7.9",
     "@netlify/database": "^2.0.6",
+    "@netlify/identity": "^2.0.1",
     "@tailwindcss/typography": "^0.5.19",
     "@tailwindcss/vite": "^4.1.18",
     "@tinacms/cli": "^4.0.5",

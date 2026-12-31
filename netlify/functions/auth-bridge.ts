@@ -8,16 +8,15 @@
  *   2. Otherwise verify the password against the Drupal 7 hash held in the
  *      database ('old-login' records).
  *   3. On a match, create the Identity account with that same password via
- *      the GoTrue admin API (admin token comes from the function's Identity
- *      client context), then log in as usual.
+ *      the GoTrue admin API (admin token comes from Netlify's Identity
+ *      settings for the function), then log in as usual.
  *
  * After first login the account lives entirely in Netlify Identity; the
  * Drupal hash is never consulted again for that member.
  *
- * v1 function signature on purpose: clientContext.identity (admin token) is
- * only provided to v1-style handlers.
+ * Current-style function on purpose: Lambda-style ones can't reach the database.
  */
-import type { Handler } from '@netlify/functions';
+import { getIdentityConfig } from '@netlify/identity';
 import { listRecords } from '../../src/lib/database';
 import { verifyDrupalPassword } from '../../src/lib/drupalHash';
 
@@ -27,11 +26,7 @@ interface BridgeAccount {
   hash: string;
 }
 
-const fail = (status: number, error: string) => ({
-  statusCode: status,
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ error }),
-});
+const fail = (status: number, error: string) => Response.json({ error }, { status });
 
 async function tokenGrant(identityUrl: string, email: string, password: string) {
   const res = await fetch(`${identityUrl}/token`, {
@@ -42,15 +37,15 @@ async function tokenGrant(identityUrl: string, email: string, password: string) 
   return res.ok ? res.json() : null;
 }
 
-export const handler: Handler = async (event, context) => {
-  if (event.httpMethod !== 'POST') return fail(405, 'method not allowed');
+export default async (request: Request) => {
+  if (request.method !== 'POST') return fail(405, 'method not allowed');
 
-  const identity = (context.clientContext as any)?.identity as { url: string; token: string } | undefined;
-  if (!identity?.url) return fail(500, 'Identity is not enabled for this site');
+  const identity = getIdentityConfig();
+  if (!identity?.url || !identity.token) return fail(500, 'Identity is not enabled for this site');
 
   let login = '', password = '';
   try {
-    ({ login = '', password = '' } = JSON.parse(event.body || '{}'));
+    ({ login = '', password = '' } = await request.json());
   } catch { /* fall through to validation */ }
   login = login.trim().toLowerCase();
   if (!login || !password) return fail(400, 'missing credentials');
@@ -64,7 +59,7 @@ export const handler: Handler = async (event, context) => {
   // Already migrated (or Identity-native) members log in directly.
   if (email) {
     const tokens = await tokenGrant(identity.url, email, password);
-    if (tokens) return { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(tokens) };
+    if (tokens) return Response.json(tokens);
   }
 
   // Not in Identity — check the old site's credentials.
@@ -108,5 +103,5 @@ export const handler: Handler = async (event, context) => {
 
   const tokens = await tokenGrant(identity.url, account.email, password);
   if (!tokens) return fail(500, 'Account created but login failed — try again');
-  return { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(tokens) };
+  return Response.json(tokens);
 };

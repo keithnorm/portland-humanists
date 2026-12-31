@@ -9,31 +9,25 @@
  * Public endpoint: it always gives the same answer, so it can't be used to
  * find out who is a member, and it only ever emails people on the list.
  *
- * v1 function signature on purpose: clientContext.identity (admin token) is
- * only provided to v1-style handlers.
+ * Current-style function on purpose: Lambda-style ones can't reach the database.
  */
-import type { Handler } from '@netlify/functions';
+import { getIdentityConfig } from '@netlify/identity';
 import { createHash } from 'node:crypto';
-import { connectLambda, getStore } from '@netlify/blobs';
+import { getStore } from '@netlify/blobs';
 import { listRecords } from '../../src/lib/database';
 
-const json = (statusCode: number, body: unknown) => ({
-  statusCode,
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(body),
-});
+const json = (status: number, body: unknown) => Response.json(body, { status });
 const COOLDOWN_MS = 2 * 60 * 1000;
 
-export const handler: Handler = async (event, context) => {
-  if (event.httpMethod !== 'POST') return json(405, { error: 'method not allowed' });
-  connectLambda(event as any);
+export default async (request: Request) => {
+  if (request.method !== 'POST') return json(405, { error: 'method not allowed' });
 
-  const identity = (context.clientContext as any)?.identity as { url: string; token: string } | undefined;
+  const identity = getIdentityConfig();
   if (!identity?.url || !identity.token) return json(500, { error: 'Identity is not enabled for this site' });
 
   let login = '';
   try {
-    login = String(JSON.parse(event.body || '{}').login ?? '').trim().toLowerCase();
+    login = String((await request.json()).login ?? '').trim().toLowerCase();
   } catch { /* fall through to validation */ }
   if (!login) return json(400, { error: 'Please enter your email address.' });
 
