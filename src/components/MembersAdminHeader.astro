@@ -1,5 +1,5 @@
 ---
-interface Props { title: string; intro?: string; current: 'members' | 'videos' | 'minutes' | 'newsletters' | 'renewals' | 'contacts' | 'signups' | 'spreadsheet' | 'log' }
+interface Props { title: string; intro?: string; current: 'members' | 'videos' | 'minutes' | 'newsletters' | 'renewals' | 'contacts' | 'signups' | 'spreadsheet' | 'log' | 'rfp' }
 const { title, intro, current } = Astro.props;
 const message = Astro.url.searchParams.get('msg');
 const tabs = [
@@ -12,6 +12,7 @@ const tabs = [
   { key: 'minutes', label: 'Minutes', href: '/members/admin/minutes' },
   { key: 'newsletters', label: 'Newsletters', href: '/members/admin/newsletters' },
   { key: 'log', label: 'Change log', href: '/members/admin/log' },
+  { key: 'rfp', label: 'RFP checklist', href: '/members/admin/rfp' },
 ];
 ---
 <section class="hgp-cta text-white pt-12 pb-0">
