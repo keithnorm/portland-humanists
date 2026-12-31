@@ -9,7 +9,11 @@ const viewer = Astro.locals.member!;
 const paypalClientId = import.meta.env.PUBLIC_PAYPAL_CLIENT_ID ?? '';
 const mine = findAllByEmail(await getDirectory(), viewer.email);
 const me = mine.find(m => m.id === Astro.url.searchParams.get('id')) ?? mine[0];
-const pending = me && (await getRenewals()).find(r => r.status === 'pending' && r.memberIds.includes(me.id));
+// Thank them until the committee's new date shows up, so nobody pays twice.
+const latest = me && (await getRenewals()).find(r => r.status === 'received' && r.memberIds.includes(me.id));
+const pending = latest && !Astro.url.searchParams.has('again')
+  && Date.now() - Date.parse(latest.at) < 45 * 86_400_000
+  && !(me.lastRenewed && me.lastRenewed >= pacificDay(new Date(latest.at))) ? latest : undefined;
 const input = 'w-full border border-neutral-300 rounded-lg px-4 py-3';
 const types = [
   { key: 'individual', name: 'Individual', detail: '$50 to $250 suggested', amount: '50' },
@@ -51,8 +55,9 @@ const types = [
         <div class="rounded-xl border-2 border-[var(--hgp-primary)] p-6 space-y-3">
           <h2 class="text-2xl font-bold text-neutral-900">Thank you, we have your renewal</h2>
           <p>Received {formatDay(pacificDay(new Date(pending.at)))}{pending.amount > 0 && `, with a payment of ${formatMoney(pending.amount)}`}. There's nothing more to do.</p>
-          <p class="text-neutral-600">Someone from HGP will confirm it, and your new renewal date will show on <a href={`/members/profile?id=${encodeURIComponent(me.id)}`} class="text-[var(--hgp-primary)] underline">My Profile</a>.</p>
+          <p class="text-neutral-600">It's been sent to the Membership Committee. Once they've recorded it, your new renewal date will show on <a href={`/members/profile?id=${encodeURIComponent(me.id)}`} class="text-[var(--hgp-primary)] underline">My Profile</a>.</p>
           {pending.paypalOrderId && <p class="text-neutral-600">Payment number: {pending.paypalOrderId}</p>}
+          <p class="text-neutral-600">Need to send another one? <a href={`/members/renew?again=1&id=${encodeURIComponent(me.id)}`} class="text-[var(--hgp-primary)] underline">Open the form again</a>.</p>
         </div>
       ) : (
         <form id="renew-form" data-paypal={paypalClientId} class="space-y-8">

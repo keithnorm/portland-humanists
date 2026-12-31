@@ -3,80 +3,31 @@ export const prerender = false;
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import MembersAdminHeader from '../../../components/MembersAdminHeader.astro';
 import '../../../styles/global.css';
-import { getRenewals, getDirectory } from '../../../lib/membersStore';
+import { getRenewals, getDirectory, committeeOutbox } from '../../../lib/membersStore';
 import { formatDay, formatMoney, pacificDay, RENEWAL_TYPES } from '../../../lib/memberFields';
 
-const renewals = await getRenewals();
-const pending = renewals.filter(r => r.status === 'pending');
-const handled = renewals.filter(r => r.status !== 'pending').slice(0, 50);
-const directory = (await getDirectory()).slice().sort((a, b) => a.name.localeCompare(b.name));
+const [renewals, directory, outbox] = await Promise.all([getRenewals(), getDirectory(), committeeOutbox.list()]);
+const unsent = new Set(outbox.map(m => m.id));
 const nameOf = (id: string) => directory.find(m => m.id === id)?.name;
-const day = (iso: string) => formatDay(pacificDay(new Date(iso)));
-const paid = (n: number) => (n > 0 ? formatMoney(n) : 'No payment');
-const input = 'border border-neutral-300 rounded-lg px-3 py-2';
 ---
 
 <BaseLayout title="Renewals - Humanists of Greater Portland">
   <MembersAdminHeader title="Renewals" current="renewals"
-    intro="Check that each payment arrived in PayPal, then confirm. Confirming sets the member's renewal date and adds the payment to their contributions." />
+    intro="Renewals made on the website. Each one is emailed to the Membership Committee, who check the payment and update their spreadsheet. There's nothing to approve here." />
 
   <section class="py-10 bg-white">
     <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-      <h2 class="text-2xl font-bold text-neutral-900 mb-4">Waiting to be confirmed ({pending.length})</h2>
-      {pending.length === 0 && <p class="text-neutral-600">Nothing is waiting.</p>}
-      <div class="space-y-5">
-        {pending.map(r => (
-          <div class="rounded-xl border border-neutral-300 p-5">
-            <h3 class="text-xl font-bold text-neutral-900">{r.memberIds.map(id => nameOf(id) ?? r.memberName).join(' and ')}</h3>
-            <p class="text-neutral-700 mt-1">{RENEWAL_TYPES[r.type]} · {paid(r.amount)} · {day(r.at)}</p>
-            <p class="text-neutral-600 mt-1">{r.paypalOrderId ? <>PayPal payment number: <span class="font-mono">{r.paypalOrderId}</span></> : 'Renewed without paying, so there is nothing to check in PayPal.'}</p>
-            {r.partnerName && <p class="text-neutral-700 mt-1">Joint with: <strong>{r.partnerName}</strong></p>}
-            {r.wantsLifetime && <p class="text-neutral-700 mt-1">Would like to be a <strong>lifetime member</strong>. Check that they've been a member for five years in a row.</p>}
-            <form method="POST" action="/api/members/admin/renewal" class="mt-4 flex flex-wrap items-end gap-4">
-              <input type="hidden" name="id" value={r.id} />
-              {r.paypalOrderId && (
-                <label class="text-neutral-700">Amount in PayPal<br />
-                  <input name="amount" type="number" min="0" step="0.01" value={r.amount.toFixed(2)} class={`${input} w-32`} />
-                </label>
-              )}
-              {r.type === 'joint' && r.memberIds.length < 2 && (
-                <label class="text-neutral-700">Also renew<br />
-                  <select name="partnerId" class={`${input} max-w-64`}>
-                    <option value="">Choose the other member…</option>
-                    {directory.filter(m => !r.memberIds.includes(m.id)).map(m => <option value={m.id}>{m.name}</option>)}
-                  </select>
-                </label>
-              )}
-              {r.wantsLifetime && (
-                <label class="flex items-center gap-2 text-neutral-900 py-2.5">
-                  <input type="checkbox" name="lifetime" value="yes" /> {r.type === 'joint' ? 'Make both lifetime members' : 'Make them a lifetime member'}
-                </label>
-              )}
-              <button type="submit" name="op" value="confirm" class="bg-[var(--hgp-primary)] text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-[var(--hgp-mid)]">Confirm renewal</button>
-              <button type="submit" name="op" value="dismiss" data-confirm={`Dismiss the renewal from ${r.memberName}? Their record won't change.`} class="text-red-700 font-semibold py-2.5 hover:underline">Dismiss</button>
-            </form>
-          </div>
+      {renewals.length === 0 && <p class="text-neutral-600">No one has renewed online yet.</p>}
+      <ul class="divide-y divide-neutral-200">
+        {renewals.slice(0, 200).map(r => (
+          <li class="py-4">
+            <p class="font-semibold text-neutral-900">{r.memberIds.map((id, i) => nameOf(id) ?? (i === 0 ? r.memberName : null)).filter(Boolean).join(' and ')}{r.partnerName && ` and ${r.partnerName}`}</p>
+            <p class="text-neutral-700">{formatDay(pacificDay(new Date(r.at)))} · {RENEWAL_TYPES[r.type]} · {r.amount > 0 ? formatMoney(r.amount) : 'No payment'}{r.wantsLifetime && ' · Asked for lifetime membership'}</p>
+            {r.paypalOrderId && <p class="text-neutral-600">PayPal payment number: <span class="font-mono">{r.paypalOrderId}</span></p>}
+            {unsent.has(r.id) && <p class="text-red-800 font-semibold">Not emailed to the committee yet. The website tries again every hour.</p>}
+          </li>
         ))}
-      </div>
-
-      {handled.length > 0 && (
-        <div class="mt-14 pt-8 border-t border-neutral-200">
-          <h2 class="text-2xl font-bold text-neutral-900 mb-4">Recently handled</h2>
-          <ul class="divide-y divide-neutral-200">
-            {handled.map(r => (
-              <li class="py-3">
-                <span class="font-medium text-neutral-900">{r.memberIds.map(id => nameOf(id) ?? r.memberName).join(' and ')}</span>
-                <span class="text-neutral-600"> · {paid(r.amount)} · {day(r.at)} · {r.status === 'confirmed' ? 'Confirmed' : 'Dismissed'} by {r.handledBy}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      </ul>
     </div>
   </section>
 </BaseLayout>
-
-<script>
-  document.querySelectorAll<HTMLButtonElement>('button[data-confirm]').forEach(b =>
-    b.addEventListener('click', e => { if (!confirm(b.dataset.confirm)) e.preventDefault(); }));
-</script>

@@ -1,0 +1,135 @@
+---
+export const prerender = false;
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import MembersAdminHeader from '../../../components/MembersAdminHeader.astro';
+import '../../../styles/global.css';
+import { getDirectory } from '../../../lib/membersStore';
+import { formatDay, formatWhen } from '../../../lib/memberFields';
+import { getSheetState, getDecisions, sheetReady } from '../../../lib/sheetSync';
+import { sheetAccount } from '../../../lib/googleSheet';
+import { compare } from '../../../lib/sheetMembers';
+
+const [ready, state, decided, directory] = await Promise.all([sheetReady(), getSheetState(), getDecisions(), getDirectory()]);
+const c = state.people.length ? compare(directory, state.people, decided) : null;
+const byName = <T,>(list: T[], name: (x: T) => string) => list.slice().sort((a, b) => name(a).localeCompare(name(b)));
+const action = '/api/members/admin/spreadsheet';
+const main = 'bg-[var(--hgp-primary)] text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-[var(--hgp-mid)]';
+const other = 'text-[var(--hgp-primary)] font-semibold hover:underline';
+const row = 'flex items-start gap-3 py-3 cursor-pointer';
+---
+
+<BaseLayout title="Membership Spreadsheet - Humanists of Greater Portland">
+  <MembersAdminHeader title="Membership spreadsheet" current="spreadsheet"
+    intro="The Membership Committee's spreadsheet is the main list. The website checks it every hour and never changes it." />
+
+  <section class="py-10 bg-white">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+      <div>
+        {!ready ? (
+          <p class="rounded-lg bg-[var(--hgp-gold-soft)] border border-[var(--hgp-gold)]/40 px-5 py-4 text-neutral-900">The spreadsheet isn't connected yet.</p>
+        ) : (
+          <>
+            {state.error && (
+              <div class="mb-5 rounded-lg bg-red-50 border border-red-200 px-5 py-4 text-red-900">
+                <p><strong>The last check didn't work.</strong> {state.error}</p>
+                {state.shrunk && (
+                  <form method="POST" action={action} class="mt-3"><button name="op" value="force" class="font-semibold underline">That's right, use the spreadsheet as it is now</button></form>
+                )}
+              </div>
+            )}
+            <p class="text-neutral-700 mb-4">
+              {state.lastGoodAt ? `Last checked ${formatWhen(state.lastGoodAt)}. ${state.people.length} people in the spreadsheet, ${c!.linked.length} matched to a member here.` : "It hasn't been checked yet."}
+            </p>
+            <form method="POST" action={action}><button name="op" value="check" class={main}>Check it now</button></form>
+            <p class="text-neutral-600 mt-4">Join date, renewal date, lifetime and voting status update on their own. Adding and removing people waits for you, below. Phone numbers and addresses aren't copied, because members keep their own up to date here. The committee gets an email when they change.</p>
+            {sheetAccount() && <p class="text-neutral-600 mt-2 break-words">The spreadsheet is shared with {sheetAccount()}. If you make a new one, share it with that address too.</p>}
+          </>
+        )}
+      </div>
+
+      {c && c.unsure.length > 0 && (
+        <form method="POST" action={action}>
+          <h2 class="text-2xl font-bold text-neutral-900">Are these the same people? ({c.unsure.length})</h2>
+          <p class="text-neutral-600 mt-1 mb-3">Only the name or only the email matches.</p>
+          <ul class="divide-y divide-neutral-200 border-y border-neutral-200">
+            {byName(c.unsure, u => u.member.name).map(u => (
+              <li><label class={row}>
+                <input type="checkbox" name="pick" value={`${u.member.id}:${u.person.key}`} class="mt-1.5 w-4 h-4" />
+                <span class="min-w-0 break-words">
+                  <span class="block text-neutral-900"><strong>{u.member.name}</strong> here, <strong>{u.person.name}</strong> in the spreadsheet</span>
+                  <span class="block text-neutral-600">{u.same === 'email' ? `Same email: ${u.person.email}` : `${u.member.email || 'No email'} here, ${u.person.email || 'no email'} in the spreadsheet`}</span>
+                </span>
+              </label></li>
+            ))}
+          </ul>
+          <div class="flex flex-wrap items-center gap-5 mt-4">
+            <button name="op" value="same" class={main}>Ticked ones are the same person</button>
+            <button name="op" value="different" class={other}>Ticked ones are different people</button>
+          </div>
+        </form>
+      )}
+
+      {c && c.adds.length > 0 && (
+        <form method="POST" action={action}>
+          <h2 class="text-2xl font-bold text-neutral-900">In the spreadsheet, but not on the website ({c.adds.length})</h2>
+          <p class="text-neutral-600 mt-1 mb-3">Usually new members.</p>
+          <ul class="divide-y divide-neutral-200 border-y border-neutral-200">
+            {byName(c.adds, p => p.name).map(p => (
+              <li><label class={row}>
+                <input type="checkbox" name="pick" value={p.key} class="mt-1.5 w-4 h-4" />
+                <span class="min-w-0 break-words">
+                  <strong class="block text-neutral-900">{p.name}</strong>
+                  <span class="block text-neutral-600">{p.email || "No email, so they can't log in"}{p.joined && ` · Joined ${formatDay(p.joined)}`}</span>
+                </span>
+              </label></li>
+            ))}
+          </ul>
+          <label class="flex items-center gap-2 mt-4 text-neutral-900"><input type="checkbox" name="invite" class="w-4 h-4" /> Also email them a link to set up their login</label>
+          <div class="flex flex-wrap items-center gap-5 mt-4">
+            <button name="op" value="add" class={main}>Add ticked people</button>
+            <button name="op" value="skip" class={other}>Don't add them, and stop listing them</button>
+          </div>
+        </form>
+      )}
+
+      {c && c.missing.length > 0 && (
+        <form method="POST" action={action}>
+          <h2 class="text-2xl font-bold text-neutral-900">On the website, but not in the spreadsheet ({c.missing.length})</h2>
+          <p class="text-neutral-600 mt-1 mb-3">Usually people whose membership has lapsed. They can still log in until you remove them.</p>
+          <ul class="divide-y divide-neutral-200 border-y border-neutral-200">
+            {byName(c.missing, m => m.name).map(m => (
+              <li><label class={row}>
+                <input type="checkbox" name="pick" value={m.id} class="mt-1.5 w-4 h-4" />
+                <span class="min-w-0 break-words">
+                  <strong class="block text-neutral-900">{m.name}</strong>
+                  <span class="block text-neutral-600">{m.email || 'No email'}{m.lastRenewed && ` · Last renewed ${formatDay(m.lastRenewed)}`}</span>
+                </span>
+              </label></li>
+            ))}
+          </ul>
+          <div class="flex flex-wrap items-center gap-5 mt-4">
+            <button name="op" value="remove" data-confirm="Remove the ticked people? They'll come off the member list and won't be able to log in. This can't be undone." class="bg-red-700 text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-red-800">Remove ticked people</button>
+            <button name="op" value="keep" class={other}>Keep them, and stop listing them</button>
+          </div>
+        </form>
+      )}
+
+      {c && !c.unsure.length && !c.adds.length && !c.missing.length && <p class="text-lg text-neutral-900">Everyone matches. There's nothing to do.</p>}
+
+      {state.warnings.length > 0 && (
+        <div>
+          <h2 class="text-2xl font-bold text-neutral-900">Worth fixing in the spreadsheet ({state.warnings.length})</h2>
+          <ul class="list-disc pl-5 mt-3 space-y-1 text-neutral-700">{state.warnings.map(w => <li>{w}</li>)}</ul>
+        </div>
+      )}
+      {decided.size > 0 && (
+        <form method="POST" action={action}><button name="op" value="reset" class={other}>Show people I set aside ({decided.size})</button></form>
+      )}
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('button[data-confirm]').forEach(b =>
+    b.addEventListener('click', e => { if (!confirm(b.dataset.confirm)) e.preventDefault(); }));
+</script>

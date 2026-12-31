@@ -28,7 +28,7 @@ const sections: Section[] = [
       { need: 'Profile: name, optional picture, address, phone, email', status: 'done',
         how: 'Members edit their own info and upload a photo.', link: { href: '/members/profile', label: 'My Profile' } },
       { need: 'Join date, renewal date, lifetime member, voting status', status: 'done',
-        how: 'All set by admins. Lifetime status always shows on the Membership List. Members see their own renewal date on My Profile.' },
+        how: 'Kept in the Membership Committee\'s spreadsheet, which the website is set up to read every hour. Lifetime status always shows on the Membership List. Members see their own renewal date on My Profile.' },
       { need: 'Contribution data: amounts, dates, funds', status: 'done',
         how: 'Entered by admins, and the amount is optional. Each member sees their own on My Profile, and other members never see it. Someone would need to enter or import the records, and there\'s nothing on the old site to bring over.' },
       { need: 'Visible to other members by default, but each field can be hidden', status: 'done',
@@ -82,7 +82,7 @@ const sections: Section[] = [
     title: 'Asked for at the December meeting',
     items: [
       { need: 'Membership renewal', status: 'done',
-        how: 'Members renew and pay by PayPal. An admin checks the payment and confirms, which sets the renewal date.', link: { href: '/members/renew', label: 'Renew' } },
+        how: 'Members renew and pay by PayPal. The Membership Committee gets it by email and updates their spreadsheet, and the website picks up the new renewal date from there.', link: { href: '/members/renew', label: 'Renew' } },
       { need: 'Newsletter archive', status: 'done',
         how: 'Every issue since May 2013. Admins add new ones by uploading the PDF.', link: { href: '/members/newsletters', label: 'Newsletters' } },
     ],

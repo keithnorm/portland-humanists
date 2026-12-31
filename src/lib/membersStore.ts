@@ -34,6 +34,8 @@ export interface MemberRecord {
   contributions?: Contribution[];
   /** True when the member has uploaded a photo (stored separately, see photos). */
   hasPhoto?: boolean;
+  /** Which row of the Membership Committee's spreadsheet this is (see sheetMembers.ts). */
+  sheetKey?: string;
   /** Field names the member has chosen to hide from other members. */
   hidden?: string[];
 }
@@ -121,7 +123,8 @@ export interface RenewalRecord {
   partnerName?: string;
   /** Asked to become a lifetime member. An admin decides. */
   wantsLifetime?: boolean;
-  status: 'pending' | 'confirmed' | 'dismissed';
+  /** Older ones were confirmed or dismissed on the site. */
+  status: 'received' | 'pending' | 'confirmed' | 'dismissed';
   handledBy?: string;
   handledAt?: string;
 }
@@ -150,6 +153,17 @@ export interface SignupRecord {
   memberIds?: string[];
   handledBy?: string;
   handledAt?: string;
+}
+
+/** An email to the Membership Committee that hasn't been accepted yet. */
+export interface CommitteeEmail {
+  id: string;
+  at: string;
+  subject: string;
+  /** Who it's about. Replies go to this address. */
+  name: string;
+  email: string;
+  message: string;
 }
 
 const STORE_NAME = 'members-data';
@@ -215,6 +229,27 @@ export async function writeKey(key: string, value: unknown): Promise<void> {
 
 export const getDirectory = () => readKey<MemberRecord[]>('directory');
 export const setDirectory = (d: MemberRecord[]) => writeKey('directory', d);
+
+/** Changes the member list without losing anyone else's change: if the list
+    was saved by someone else meanwhile, starts over from their version.
+    `change` returns whether there's anything to save. False if it kept losing. */
+export async function updateDirectory(change: (directory: MemberRecord[]) => boolean): Promise<boolean> {
+  if (useLocalFiles) {
+    const directory = await getDirectory();
+    if (change(directory)) await setDirectory(directory);
+    return true;
+  }
+  const store = getStore({ name: STORE_NAME, consistency: 'strong' });
+  for (let i = 0; i < 4; i++) {
+    const current = await store.getWithMetadata('directory', { type: 'json' });
+    const directory = (current?.data ?? structuredClone(SEEDS.directory)) as MemberRecord[];
+    if (!change(directory)) return true;
+    const options = current?.etag ? { onlyIfMatch: current.etag } : { onlyIfNew: true as const };
+    if ((await store.setJSON('directory', directory, options)).modified) return true;
+  }
+  return false;
+}
+
 export const getVideos = () => readKey<VideoRecord[]>('videos');
 export const getDocuments = () => readKey<DocumentRecord[]>('documents');
 export const setVideos = (v: VideoRecord[]) => writeKey('videos', v);
@@ -346,9 +381,11 @@ function recordStore<T extends { id: string }>(name: string, localName: string) 
 
 const renewals = recordStore<RenewalRecord>('member-renewals', 'renewals');
 export const getRenewal = renewals.get;
-export const saveRenewal = renewals.save;
+export const createRenewal = renewals.create;
 /** All renewals, newest first. */
 export const getRenewals = async () => (await renewals.list()).sort((a, b) => b.at.localeCompare(a.at));
+
+export const committeeOutbox = recordStore<CommitteeEmail>('committee-outbox', 'committee-outbox');
 
 export const signups = recordStore<SignupRecord>('member-signups', 'join-signups');
 

@@ -3,12 +3,23 @@ export const prerender = false;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import LogoutButton from '../../components/LogoutButton.astro';
 import '../../styles/global.css';
-import { getRenewals, signups } from '../../lib/membersStore';
+import { getDirectory, signups } from '../../lib/membersStore';
+import { compare } from '../../lib/sheetMembers';
+import { getSheetState, getDecisions } from '../../lib/sheetSync';
 
 const member = Astro.locals.member!;
 const message = Astro.url.searchParams.get('msg');
 
-const waiting = member.isAdmin ? (await getRenewals()).filter(r => r.status === 'pending').length : 0;
+// Differences between the committee's spreadsheet and the member list.
+let toReview = 0, sheetProblem = false;
+if (member.isAdmin) {
+  const sheet = await getSheetState();
+  sheetProblem = !!sheet.error;
+  if (sheet.people.length) {
+    const c = compare(await getDirectory(), sheet.people, await getDecisions());
+    toReview = c.unsure.length + c.adds.length + c.missing.length;
+  }
+}
 
 const joining = member.isAdmin ? (await signups.list()).filter(s => s.status === 'pending').length : 0;
 
@@ -107,9 +118,9 @@ const whatsNew = [
           {joining === 1 ? '1 new signup is' : `${joining} new signups are`} waiting for approval →
         </a>
       )}
-      {waiting > 0 && (
-        <a href="/members/admin/renewals" class="block mb-8 rounded-lg bg-[var(--hgp-gold-soft)] border border-[var(--hgp-gold)]/40 px-5 py-4 font-semibold text-neutral-900 hover:underline">
-          {waiting === 1 ? '1 renewal is' : `${waiting} renewals are`} waiting for an administrator to confirm →
+      {(toReview > 0 || sheetProblem) && (
+        <a href="/members/admin/spreadsheet" class="block mb-8 rounded-lg bg-[var(--hgp-gold-soft)] border border-[var(--hgp-gold)]/40 px-5 py-4 font-semibold text-neutral-900 hover:underline">
+          {sheetProblem ? "The website couldn't read the membership spreadsheet" : `${toReview === 1 ? '1 difference' : `${toReview} differences`} between the website and the membership spreadsheet to look at`} →
         </a>
       )}
       <section aria-labelledby="whats-new" class="mb-10 rounded-xl bg-[var(--hgp-surface)] p-6">

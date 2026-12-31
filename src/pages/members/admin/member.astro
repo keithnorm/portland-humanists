@@ -77,6 +77,7 @@ const input = 'w-full border border-neutral-300 rounded-lg px-3 py-2';
         </fieldset>
 
         <h2 class="text-lg font-bold text-neutral-900 mb-4">Membership <span class="text-sm font-normal text-neutral-500">(admins only)</span></h2>
+        {m.sheetKey && <p class="mb-4 rounded-lg bg-[var(--hgp-gold-soft)] px-4 py-3 text-neutral-900">These four come from the Membership Committee's spreadsheet. Change them there, because anything you change here is replaced within an hour.</p>}
         <div class="grid sm:grid-cols-2 gap-6 mb-6 items-end">
           <div>
             <label class="block text-sm font-medium text-neutral-700 mb-1" for="memberSince">Joined</label>

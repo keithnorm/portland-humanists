@@ -1,10 +1,11 @@
 import type { APIRoute } from 'astro';
 import {
-  getDirectory, setDirectory, diffRecords, logChanges, deletePhoto,
-  removeOldSiteLogin, emailsOf, findAllByEmail, changeOldSiteLoginEmail,
+  getDirectory, setDirectory, diffRecords, logChanges,
+  emailsOf, findAllByEmail, changeOldSiteLoginEmail,
   type MemberRecord, type Contribution,
 } from '../../../../lib/membersStore';
 import { HIDEABLE } from '../../../../lib/memberFields';
+import { removeMember } from '../../../../lib/removeMember';
 import { memberLogin } from '../../../../lib/memberLogins';
 import { SESSION_COOKIE } from '../../../../lib/identity';
 
@@ -27,31 +28,9 @@ export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }
   const by = { byEmail: admin.email, byName: admin.name };
 
   if (op === 'remove') {
-    const idx = directory.findIndex(m => m.id === id);
-    if (idx === -1) return redirect('/members/admin?msg=' + encodeURIComponent('Member not found.'), 303);
-    const [gone] = directory.splice(idx, 1);
-    const toMember = (msg: string) =>
-      redirect(`/members/admin/member?id=${encodeURIComponent(gone.id)}&msg=${encodeURIComponent(msg)}`, 303);
-    if (emailsOf(gone).includes(admin.email.toLowerCase())) return toMember("You can't remove yourself.");
-
-    // Login first: if that fails, the member stays listed so the admin can
-    // retry, rather than vanishing from the list while still able to log in.
-    const notes = new Set<string>();
-    for (const address of emailsOf(gone)) {
-      const sharedWith = findAllByEmail(directory, address);
-      if (sharedWith.length) {
-        notes.add(` The login ${address} still works because ${sharedWith[0].name} uses it too.`);
-        continue;
-      }
-      await removeOldSiteLogin(address);
-      const result = await memberLogin(url.origin, token, { op: 'remove', email: address });
-      if (!result.ok) return toMember(`Not removed: ${result.error}`);
-    }
-    const note = notes.size ? [...notes].join('') : ' They can no longer log in.';
-    await setDirectory(directory);
-    if (gone.hasPhoto) await deletePhoto(gone.id);
-    await logChanges([{ at: now, ...by, memberId: gone.id, memberName: gone.name, action: 'remove', changes: [] }]);
-    return redirect('/members/admin?msg=' + encodeURIComponent(`Removed ${gone.name}.${note}`), 303);
+    const result = await removeMember(id, admin, url.origin, token);
+    const to = result.ok || !result.name ? '/members/admin?' : `/members/admin/member?id=${encodeURIComponent(id)}&`;
+    return redirect(`${to}msg=${encodeURIComponent(result.message)}`, 303);
   }
 
   if (op === 'invite') {

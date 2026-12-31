@@ -1,14 +1,17 @@
 import type { APIRoute } from 'astro';
-import { getDirectory, getRenewal, saveRenewal, findAllByEmail, type RenewalRecord } from '../../../lib/membersStore';
+import { getDirectory, getRenewal, createRenewal, findAllByEmail, type RenewalRecord } from '../../../lib/membersStore';
+import { emailCommittee } from '../../../lib/committeeEmail';
+import { formatDay, formatMoney, pacificDay, RENEWAL_TYPES } from '../../../lib/memberFields';
 
 export const prerender = false;
 
 const json = (status: number, body: object) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-// A member renewed. Nothing on their record changes yet: the browser says
-// they paid, and an admin confirms that against PayPal. Safe to send twice.
-export const POST: APIRoute = async ({ request, locals }) => {
+// A member renewed. Nothing on their record changes here: the Membership
+// Committee gets an email, checks the payment in PayPal, and updates their
+// spreadsheet, which the website then reads. Safe to send twice.
+export const POST: APIRoute = async ({ request, locals, url }) => {
   const viewer = locals.member!;
   const form = await request.formData();
   const text = (k: string, max: number) => String(form.get(k) ?? '').trim().slice(0, max);
@@ -34,12 +37,33 @@ export const POST: APIRoute = async ({ request, locals }) => {
   // matches the name they typed.
   const partners = type === 'joint' && mine.length === 2 ? mine.filter(m => m !== member) : [];
   const partnerName = type === 'joint' && !partners.length ? text('partnerName', 100) : '';
-  await saveRenewal({
+  const renewal: RenewalRecord = {
     id, at: new Date().toISOString(), memberIds: [member, ...partners].map(m => m.id), memberName: member.name,
-    email: viewer.email, type, amount, status: 'pending',
+    email: viewer.email, type, amount, status: 'received',
     ...(orderId && { paypalOrderId: orderId }),
     ...(partnerName && { partnerName }),
     ...(form.get('wantsLifetime') === 'yes' && !member.lifetime && { wantsLifetime: true }),
+  };
+  if (!(await createRenewal(renewal))) return json(200, { ok: true }); // sent twice at the same moment
+  const names = [member, ...partners].map(m => m.name).concat(partnerName || []);
+  await emailCommittee(url.origin, {
+    id, at: renewal.at, name: member.name, email: viewer.email,
+    subject: `Membership renewal: ${names.join(' and ')}`,
+    message: [
+      `${names.join(' and ')} renewed on the website on ${formatDay(pacificDay(new Date(renewal.at)))}.`,
+      '',
+      `Membership: ${RENEWAL_TYPES[type]}`,
+      `Payment: ${amount > 0 ? formatMoney(amount) : 'None'}`,
+      ...(orderId ? [`PayPal payment number: ${orderId} (please check it arrived)`] : []),
+      ...(renewal.wantsLifetime ? ['Asked to become a lifetime member: Yes'] : []),
+      ...(type === 'joint' && !partners.length && !partnerName ? ["Joint, but they didn't give the other person's name."] : []),
+      '',
+      `Email: ${viewer.email}`,
+      `Phone: ${member.phone ?? ''}`,
+      `Address: ${[member.address, member.city, member.state, member.zip].filter(Boolean).join(', ')}`,
+      '',
+      "Please update the membership spreadsheet. The website will pick up the new date from there within an hour or so.",
+    ].join('\n'),
   });
   return json(200, { ok: true });
 };
