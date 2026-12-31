@@ -124,6 +124,11 @@ const features = [
           </a>
         ))}
       </div>
+      {member.isAdmin && (
+        <p class="mt-10 text-neutral-600">
+          For admins: <a href="/members/admin/rfp" class="text-[var(--hgp-primary)] underline underline-offset-4">RFP checklist</a>
+        </p>
+      )}
     </div>
   </section>
 </BaseLayout>
