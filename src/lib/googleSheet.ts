@@ -43,6 +43,9 @@ export async function readSheet(): Promise<string[][]> {
     headers: { Authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(10_000),
   });
+  if (res.status === 403 && /SERVICE_DISABLED|has not been used in project/.test(await res.clone().text())) {
+    throw new Error("The Google Sheets API isn't switched on in the website's Google Cloud project.");
+  }
   if (res.status === 403 || res.status === 404) throw new Error(`The website can't open the spreadsheet. Check that it's shared with ${email}.`);
   if (res.status === 400) throw new Error(`The spreadsheet has no tab named "${tab}".`);
   if (!res.ok) throw new Error(`Google Sheets isn't responding (${res.status}).`);
