@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import {
-  getDirectory, setDirectory, findAllByEmail, signups, diffRecords, logChanges,
+  getDirectory, members, findAllByEmail, signups, diffRecords, logChanges,
   type ChangeLogEntry, type MemberRecord,
 } from '../../../../lib/membersStore';
 import { pacificDay, sameName } from '../../../../lib/memberFields';
@@ -71,7 +71,7 @@ export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }
     people.push(put(known, { name: signup.partnerName, email, phone: signup.partnerPhone, ...address }, 0));
   }
 
-  await setDirectory(directory);
+  await members.save(...people);
   await signups.save({ ...signup, amount, status: 'approved', memberIds: people.map(p => p.id), ...handled });
   await logChanges(entries);
 

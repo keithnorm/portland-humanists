@@ -1,15 +1,19 @@
 /**
  * Storage for members-only data (directory, reading signups, private videos).
  *
- * Uses Netlify Blobs in production. When Blobs isn't configured (plain
- * `astro dev` without `netlify dev`), falls back to JSON files in .data/
- * so the prototype is fully demoable locally.
+ * On Netlify, records are in Netlify Database (see database.ts). PDFs, photos,
+ * unsent committee emails and the last copy of the spreadsheet are in Netlify
+ * Blobs. `astro dev` uses gitignored files in .data/ for all of it, so it runs
+ * with no setup.
  *
  * This data must never live in the git repo — the repo is public.
  */
 import { getStore } from '@netlify/blobs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {
+  listRecords, getRecord, newestRecords, createRecord, saveRecords, removeRecords, changeRecords, type Kind,
+} from './database';
 
 export interface MemberRecord {
   id: string;
@@ -51,6 +55,7 @@ export interface Contribution {
 
 /** One entry per save that changed something (RFP: changes tracked/logged). */
 export interface ChangeLogEntry {
+  id?: string;
   at: string;
   /** Who made the change. */
   byEmail: string;
@@ -169,26 +174,21 @@ export interface CommitteeEmail {
 const STORE_NAME = 'members-data';
 const LOCAL_DIR = '.data';
 
-// Sample data so the prototype renders something before real data is loaded.
+// Sample data so `astro dev` has something to show.
 const SEEDS: Record<string, unknown> = {
   directory: [
     { id: 'm1', name: 'Ada Lovelace', email: 'ada@example.org', phone: '503-555-0101', city: 'Portland', memberSince: '2019', interests: 'Mathematics, weaving', voting: true, contributions: [{ date: '2026-03-01', amount: 60, fund: 'General' }] },
     { id: 'm2', name: 'Carl Sagan', email: 'carl@example.org', phone: '503-555-0102', city: 'Beaverton', memberSince: '2021', interests: 'Astronomy, science outreach' },
     { id: 'm3', name: 'Zora Neale Hurston', email: 'zora@example.org', city: 'Portland', memberSince: '2020', interests: 'Anthropology, literature' },
   ] satisfies MemberRecord[],
-  'auth-bridge': [],
-  changelog: [] satisfies ChangeLogEntry[],
-  documents: [] satisfies DocumentRecord[],
-  newsletters: [] satisfies NewsletterRecord[],
   videos: [
-    { id: 'v1', title: 'Sample Members-Only Recording', date: '2026-06-14', youtubeId: 'lB6kdha6pp4', description: 'Placeholder — replace with an unlisted video. Real entries are stored in Netlify Blobs, not the public repo.' },
+    { id: 'v1', title: 'Sample Members-Only Recording', date: '2026-06-14', youtubeId: 'lB6kdha6pp4', description: 'Placeholder — replace with an unlisted video. Real entries are stored privately, not in the public repo.' },
   ] satisfies VideoRecord[],
 };
 
-// In dev, always use gitignored .data/*.json files — transparent, easy to
-// seed (see scripts/), and independent of the adapter's local Blobs
-// emulation. Deployed builds always use Netlify Blobs.
 const useLocalFiles = import.meta.env.DEV;
+/** MEMBERS_TEST_DB=1 makes `astro dev` use the database at NETLIFY_DB_URL. */
+const useLocalLists = useLocalFiles && !process.env.MEMBERS_TEST_DB;
 
 async function readLocal<T>(key: string): Promise<T | null> {
   try {
@@ -227,45 +227,78 @@ export async function writeKey(key: string, value: unknown): Promise<void> {
   }
 }
 
-export const getDirectory = () => readKey<MemberRecord[]>('directory');
-export const setDirectory = (d: MemberRecord[]) => writeKey('directory', d);
+// ---- Lists of records ----
 
-/** Changes the member list without losing anyone else's change: if the list
-    was saved by someone else meanwhile, starts over from their version.
-    `change` returns whether there's anything to save. False if it kept losing. */
-export async function updateDirectory(change: (directory: MemberRecord[]) => boolean): Promise<boolean> {
-  if (useLocalFiles) {
-    const directory = await getDirectory();
-    if (change(directory)) await setDirectory(directory);
-    return true;
-  }
-  const store = getStore({ name: STORE_NAME, consistency: 'strong' });
-  for (let i = 0; i < 4; i++) {
-    const current = await store.getWithMetadata('directory', { type: 'json' });
-    const directory = (current?.data ?? structuredClone(SEEDS.directory)) as MemberRecord[];
-    if (!change(directory)) return true;
-    const options = current?.etag ? { onlyIfMatch: current.etag } : { onlyIfNew: true as const };
-    if ((await store.setJSON('directory', directory, options)).modified) return true;
-  }
-  return false;
+function records<T extends { id: string }>(kind: Kind, localName: string) {
+  const local = async () => (await readLocal<T[]>(localName)) ?? structuredClone(SEEDS[localName] ?? []) as T[];
+  const saveLocal = async (changed: T[]) => {
+    const all = await local();
+    for (const r of changed) {
+      const i = all.findIndex(x => x.id === r.id);
+      if (i === -1) all.push(r);
+      else all[i] = r;
+    }
+    await writeLocal(localName, all);
+  };
+  return {
+    list: (): Promise<T[]> => useLocalLists ? local() : listRecords<T>(kind),
+    get: async (id: string): Promise<T | null> =>
+      useLocalLists ? (await local()).find(r => r.id === id) ?? null : getRecord<T>(kind, id),
+    /** Adds or replaces these records and leaves the rest alone. */
+    save: (...changed: T[]): Promise<void> => useLocalLists ? saveLocal(changed) : saveRecords(kind, changed),
+    /** Saves only if nothing is there yet. False if someone got there first. */
+    async create(record: T): Promise<boolean> {
+      if (!useLocalLists) return createRecord(kind, record);
+      if ((await local()).some(r => r.id === record.id)) return false;
+      await saveLocal([record]);
+      return true;
+    },
+    async remove(...ids: string[]): Promise<void> {
+      if (!useLocalLists) return removeRecords(kind, ids);
+      await writeLocal(localName, (await local()).filter(r => !ids.includes(r.id)));
+    },
+    /** Changes several records together, based on what's there right now.
+        `change` returns whether there's anything to save. */
+    async update(change: (all: T[]) => boolean): Promise<void> {
+      if (!useLocalLists) return changeRecords(kind, change);
+      const all = await local();
+      if (change(all)) await writeLocal(localName, all);
+    },
+  };
 }
 
-export const getVideos = () => readKey<VideoRecord[]>('videos');
-export const getDocuments = () => readKey<DocumentRecord[]>('documents');
-export const setVideos = (v: VideoRecord[]) => writeKey('videos', v);
-export const setDocuments = (d: DocumentRecord[]) => writeKey('documents', d);
-export const getNewsletters = () => readKey<NewsletterRecord[]>('newsletters');
-export const setNewsletters = (n: NewsletterRecord[]) => writeKey('newsletters', n);
-export const getChangeLog = () => readKey<ChangeLogEntry[]>('changelog');
+export const members = records<MemberRecord>('member', 'directory');
+export const videos = records<VideoRecord>('video', 'videos');
+export const documents = records<DocumentRecord>('minutes', 'documents');
+export const newsletters = records<NewsletterRecord>('newsletter', 'newsletters');
+export const signups = records<SignupRecord>('signup', 'signups');
+export const readings = records<ReadingRecord>('reading', 'readings');
+export const sheetDecisions = records<{ id: string }>('sheet-decision', 'sheet-decisions');
 
+export const getDirectory = members.list;
+export const getVideos = videos.list;
+export const getDocuments = documents.list;
+export const getNewsletters = newsletters.list;
+
+const renewals = records<RenewalRecord>('renewal', 'renewals');
+export const getRenewal = renewals.get;
+export const createRenewal = renewals.create;
+/** All renewals, newest first. */
+export const getRenewals = async () => (await renewals.list()).sort((a, b) => b.at.localeCompare(a.at));
+
+const changelog = records<ChangeLogEntry & { id: string }>('change', 'changelog');
 const CHANGELOG_LIMIT = 5000;
 
-/** Append entries to the change log (newest first), skipping empty diffs. */
+/** Newest first. Every change is kept; this returns the latest 5,000. */
+export async function getChangeLog(memberId?: string): Promise<ChangeLogEntry[]> {
+  if (!useLocalLists) return newestRecords<ChangeLogEntry>('change', CHANGELOG_LIMIT, memberId && 'memberId', memberId);
+  return (await changelog.list()).filter(e => !memberId || e.memberId === memberId).reverse().slice(0, CHANGELOG_LIMIT);
+}
+
+/** Add entries to the change log, skipping empty diffs. */
 export async function logChanges(entries: ChangeLogEntry[]): Promise<void> {
   const real = entries.filter(e => e.changes.length > 0 || e.action.endsWith('remove'));
-  if (!real.length) return;
-  const log = await getChangeLog();
-  await writeKey('changelog', [...real.reverse(), ...log].slice(0, CHANGELOG_LIMIT));
+  await changelog.save(...real.map(e => ({ ...e, id: crypto.randomUUID() })));
 }
 
 const show = (v: unknown): string => {
@@ -337,59 +370,32 @@ export const deletePhoto = photos.remove;
 export const officialFiles = fileStore('member-official-docs', 'official-docs', 'application/pdf');
 export const newsletterFiles = fileStore('member-newsletters', 'newsletters', 'application/pdf');
 
-// ---- One entry per key ----
-// For things several members may save at the same moment (payments, sign-ups),
-// where one shared list could lose somebody's entry.
+// ---- Committee emails waiting to be sent ----
+// In Blobs, not the database, because this is checked every hour and each check
+// would otherwise wake the database, which costs money.
 
-function recordStore<T extends { id: string }>(name: string, localName: string) {
-  const dir = path.join(LOCAL_DIR, localName);
-  const file = (id: string) => path.join(dir, `${id}.json`);
-  const strong = () => getStore({ name, consistency: 'strong' });
-  const get = async (id: string): Promise<T | null> => {
-    if (!useLocalFiles) return await strong().get(id, { type: 'json' }) as T | null;
-    try {
-      return JSON.parse(await fs.readFile(file(id), 'utf8')) as T;
-    } catch {
-      return null;
+const OUTBOX = 'committee-outbox';
+const outboxDir = path.join(LOCAL_DIR, OUTBOX);
+export const committeeOutbox = {
+  async save(mail: CommitteeEmail): Promise<void> {
+    if (!useLocalFiles) return void await getStore(OUTBOX).setJSON(mail.id, mail);
+    await fs.mkdir(outboxDir, { recursive: true });
+    await fs.writeFile(path.join(outboxDir, `${mail.id}.json`), JSON.stringify(mail, null, 2));
+  },
+  async remove(id: string): Promise<void> {
+    if (!useLocalFiles) return getStore(OUTBOX).delete(id);
+    await fs.rm(path.join(outboxDir, `${id}.json`), { force: true });
+  },
+  async list(): Promise<CommitteeEmail[]> {
+    if (useLocalFiles) {
+      const files = await fs.readdir(outboxDir).catch(() => [] as string[]);
+      return Promise.all(files.map(async f => JSON.parse(await fs.readFile(path.join(outboxDir, f), 'utf8'))));
     }
-  };
-  return {
-    get,
-    async save(record: T): Promise<void> {
-      if (!useLocalFiles) return void await getStore(name).setJSON(record.id, record);
-      await fs.mkdir(dir, { recursive: true });
-      await fs.writeFile(file(record.id), JSON.stringify(record, null, 2));
-    },
-    /** Saves only if nothing is there yet. False if someone got there first. */
-    async create(record: T): Promise<boolean> {
-      if (!useLocalFiles) return (await getStore(name).setJSON(record.id, record, { onlyIfNew: true })).modified;
-      await fs.mkdir(dir, { recursive: true });
-      return fs.writeFile(file(record.id), JSON.stringify(record, null, 2), { flag: 'wx' }).then(() => true, () => false);
-    },
-    async remove(id: string): Promise<void> {
-      if (!useLocalFiles) return getStore(name).delete(id);
-      await fs.rm(file(id), { force: true });
-    },
-    async list(): Promise<T[]> {
-      const ids = useLocalFiles
-        ? (await fs.readdir(dir).catch(() => [] as string[])).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5))
-        : (await strong().list()).blobs.map(b => b.key);
-      return (await Promise.all(ids.map(get))).filter((x): x is Awaited<T> & T => !!x);
-    },
-  };
-}
-
-const renewals = recordStore<RenewalRecord>('member-renewals', 'renewals');
-export const getRenewal = renewals.get;
-export const createRenewal = renewals.create;
-/** All renewals, newest first. */
-export const getRenewals = async () => (await renewals.list()).sort((a, b) => b.at.localeCompare(a.at));
-
-export const committeeOutbox = recordStore<CommitteeEmail>('committee-outbox', 'committee-outbox');
-
-export const signups = recordStore<SignupRecord>('member-signups', 'join-signups');
-
-export const readings = recordStore<ReadingRecord>('member-readings', 'readings');
+    const store = getStore({ name: OUTBOX, consistency: 'strong' });
+    const { blobs } = await store.list();
+    return (await Promise.all(blobs.map(b => store.get(b.key, { type: 'json' })))).filter(Boolean);
+  },
+};
 
 /** Every address that identifies a member, lowercased, main one first. */
 export function emailsOf(m: Pick<MemberRecord, 'email' | 'otherEmails'>): string[] {
@@ -407,23 +413,18 @@ export const findByEmail = (directory: MemberRecord[], email: string) => findAll
 
 // ---- Old-site logins (see netlify/functions/auth-bridge.ts) ----
 
-interface BridgeAccount { username: string; email: string; hash: string }
+export interface OldSiteLogin { id: string; username: string; email: string; hash: string }
+export const oldSiteLogins = records<OldSiteLogin>('old-login', 'auth-bridge');
 
 /** Forget a removed member's old-site password. Otherwise the login bridge
     would create them a new account the next time they used it. */
-export async function removeOldSiteLogin(email: string): Promise<boolean> {
-  const accounts = await readKey<BridgeAccount[]>('auth-bridge');
-  const rest = accounts.filter(a => a.email?.toLowerCase() !== email.toLowerCase());
-  if (rest.length === accounts.length) return false;
-  await writeKey('auth-bridge', rest);
-  return true;
+export async function removeOldSiteLogin(email: string): Promise<void> {
+  const theirs = (await oldSiteLogins.list()).filter(a => a.email?.toLowerCase() === email.toLowerCase());
+  if (theirs.length) await oldSiteLogins.remove(...theirs.map(a => a.id));
 }
 
 /** Keep the old-site login pointing at the member's current email. */
 export async function changeOldSiteLoginEmail(from: string, to: string): Promise<void> {
-  const accounts = await readKey<BridgeAccount[]>('auth-bridge');
-  const account = accounts.find(a => a.email?.toLowerCase() === from.toLowerCase());
-  if (!account) return;
-  account.email = to.toLowerCase();
-  await writeKey('auth-bridge', accounts);
+  const account = (await oldSiteLogins.list()).find(a => a.email?.toLowerCase() === from.toLowerCase());
+  if (account) await oldSiteLogins.save({ ...account, email: to.toLowerCase() });
 }

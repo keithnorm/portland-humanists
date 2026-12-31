@@ -1,5 +1,5 @@
 import {
-  getDirectory, setDirectory, findAllByEmail, emailsOf, removeOldSiteLogin, deletePhoto, logChanges,
+  getDirectory, members, findAllByEmail, emailsOf, removeOldSiteLogin, deletePhoto, logChanges,
 } from './membersStore';
 import { memberLogin } from './memberLogins';
 
@@ -26,7 +26,7 @@ export async function removeMember(
     const result = await memberLogin(origin, token, { op: 'remove', email: address });
     if (!result.ok) return { ok: false, name: gone.name, message: `Not removed: ${result.error}` };
   }
-  await setDirectory(directory);
+  await members.remove(gone.id);
   if (gone.hasPhoto) await deletePhoto(gone.id);
   await logChanges([{ at: new Date().toISOString(), byEmail: admin.email, byName: admin.name, memberId: gone.id, memberName: gone.name, action: 'remove', changes: [] }]);
   return { ok: true, name: gone.name, message: `Removed ${gone.name}.${notes.size ? [...notes].join('') : ' They can no longer log in.'}` };

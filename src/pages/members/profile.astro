@@ -15,7 +15,7 @@ const me = mine.find(m => m.id === Astro.url.searchParams.get('id')) ?? mine[0];
 const hidden = new Set(me?.hidden ?? []);
 const photo = me ? photoUrl(me) : null;
 const contributions = sortedContributions(me?.contributions);
-const history = me ? (await getChangeLog()).filter(e => e.memberId === me.id).slice(0, 10) : [];
+const history = me ? (await getChangeLog(me.id)).slice(0, 10) : [];
 
 const fields = [
   { key: 'phone', label: 'Phone', value: me?.phone ?? '' },

@@ -15,6 +15,7 @@
 import type { Handler } from '@netlify/functions';
 import { createHash } from 'node:crypto';
 import { connectLambda, getStore } from '@netlify/blobs';
+import { listRecords } from '../../src/lib/database';
 
 const json = (statusCode: number, body: unknown) => ({
   statusCode,
@@ -37,9 +38,8 @@ export const handler: Handler = async (event, context) => {
   if (!login) return json(400, { error: 'Please enter your email address.' });
 
   try {
-    const store = getStore('members-data');
-    const accounts = ((await store.get('auth-bridge', { type: 'json' })) ?? []) as { username: string; email: string }[];
-    const directory = ((await store.get('directory', { type: 'json' })) ?? []) as { name: string; email?: string; otherEmails?: string[] }[];
+    const accounts = await listRecords<{ username: string; email: string }>('old-login');
+    const directory = await listRecords<{ name: string; email?: string; otherEmails?: string[] }>('member');
     const old = accounts.find(a => a.email?.toLowerCase() === login || a.username?.toLowerCase() === login);
     const email = login.includes('@') ? login : old?.email?.toLowerCase();
     if (!email) return json(200, { ok: true });

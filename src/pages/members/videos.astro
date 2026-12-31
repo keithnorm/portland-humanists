@@ -6,7 +6,7 @@ import { getCollection } from 'astro:content';
 import PastEventsGrid, { type PastEventItem } from '../../components/PastEventsGrid';
 import { getVideos } from '../../lib/membersStore';
 
-// Archive videos from the old members site (Netlify Blobs — private data).
+// Archive videos from the old members site (private data, see membersStore.ts).
 const archive = await getVideos();
 
 // Recordings already published on the public site (Tina events collection).

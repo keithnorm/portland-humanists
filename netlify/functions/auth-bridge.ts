@@ -6,7 +6,7 @@
  *   1. Resolve the login to an email and try Netlify Identity directly —
  *      already-migrated members authenticate normally.
  *   2. Otherwise verify the password against the Drupal 7 hash held in the
- *      Netlify Blobs `auth-bridge` key.
+ *      database ('old-login' records).
  *   3. On a match, create the Identity account with that same password via
  *      the GoTrue admin API (admin token comes from the function's Identity
  *      client context), then log in as usual.
@@ -18,7 +18,7 @@
  * only provided to v1-style handlers.
  */
 import type { Handler } from '@netlify/functions';
-import { connectLambda, getStore } from '@netlify/blobs';
+import { listRecords } from '../../src/lib/database';
 import { verifyDrupalPassword } from '../../src/lib/drupalHash';
 
 interface BridgeAccount {
@@ -45,11 +45,6 @@ async function tokenGrant(identityUrl: string, email: string, password: string) 
 export const handler: Handler = async (event, context) => {
   if (event.httpMethod !== 'POST') return fail(405, 'method not allowed');
 
-  // v1 (Lambda-compat) functions don't get automatic Blobs configuration;
-  // this reads the Blobs context from the event. (v1 is required here for
-  // clientContext.identity — see header comment.)
-  connectLambda(event as any);
-
   const identity = (context.clientContext as any)?.identity as { url: string; token: string } | undefined;
   if (!identity?.url) return fail(500, 'Identity is not enabled for this site');
 
@@ -60,8 +55,7 @@ export const handler: Handler = async (event, context) => {
   login = login.trim().toLowerCase();
   if (!login || !password) return fail(400, 'missing credentials');
 
-  const store = getStore('members-data');
-  const accounts = ((await store.get('auth-bridge', { type: 'json' })) ?? []) as BridgeAccount[];
+  const accounts = await listRecords<BridgeAccount>('old-login');
   const account = accounts.find(
     a => a.email === login || a.username.toLowerCase() === login
   );
@@ -84,7 +78,7 @@ export const handler: Handler = async (event, context) => {
   }
 
   // Old credentials are good: create the Identity account with them.
-  const directory = ((await store.get('directory', { type: 'json' })) ?? []) as { name: string; email?: string; otherEmails?: string[] }[];
+  const directory = await listRecords<{ name: string; email?: string; otherEmails?: string[] }>('member');
   const fullName = directory.find(m => [m.email, ...(m.otherEmails ?? [])].some(e => e?.toLowerCase() === account.email))?.name || account.username;
 
   const created = await fetch(`${identity.url}/admin/users`, {

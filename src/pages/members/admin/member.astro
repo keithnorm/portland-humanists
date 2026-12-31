@@ -16,7 +16,7 @@ const m: Partial<MemberRecord> = found ?? {};
 const hidden = new Set(m.hidden ?? []);
 const contributions = sortedContributions(m.contributions);
 const rows = [...contributions, { date: '', amount: undefined, fund: '' }, { date: '', amount: undefined, fund: '' }];
-const history = found ? (await getChangeLog()).filter(e => e.memberId === found.id).slice(0, 25) : [];
+const history = found ? (await getChangeLog(found.id)).slice(0, 25) : [];
 const login = found?.email
   ? await memberLogin(Astro.url.origin, Astro.cookies.get(SESSION_COOKIE)?.value, { op: 'status', email: found.email })
   : null;

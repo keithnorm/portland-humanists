@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { getNewsletters, setNewsletters, newsletterFiles, logChanges, type NewsletterRecord } from '../../../../lib/membersStore';
+import { newsletters, newsletterFiles, logChanges, type NewsletterRecord } from '../../../../lib/membersStore';
 import { newsletterTitle } from '../../../../lib/memberFields';
 
 export const prerender = false;
@@ -13,12 +13,12 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
   const form = await request.formData();
   const by = { at: new Date().toISOString(), byEmail: admin.email, byName: admin.name };
   const back = (msg: string) => redirect(`/members/admin/newsletters?msg=${encodeURIComponent(msg)}`, 303);
-  const issues = await getNewsletters();
+  const issues = await newsletters.list();
 
   if (form.get('op') === 'remove') {
     const issue = issues.find(n => n.id === form.get('id'));
     if (!issue) return back('That newsletter was not found.');
-    await setNewsletters(issues.filter(n => n !== issue));
+    await newsletters.remove(issue.id);
     await newsletterFiles.remove(issue.id);
     await logChanges([{ ...by, memberId: issue.id, memberName: newsletterTitle(issue), action: 'newsletter-remove', changes: [] }]);
     return back(`Removed the ${newsletterTitle(issue)} newsletter.`);
@@ -39,7 +39,7 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
   const existing = issues.find(n => n.month === month && (n.note ?? '') === (note ?? ''));
   const issue: NewsletterRecord = existing ?? { id: `n-${crypto.randomUUID().slice(0, 8)}`, month, ...(note && { note }) };
   await newsletterFiles.save(issue.id, data, 'application/pdf');
-  if (!existing) await setNewsletters([...issues, issue]);
+  if (!existing) await newsletters.save(issue);
   await logChanges([{
     ...by, memberId: issue.id, memberName: newsletterTitle(issue), action: existing ? 'newsletter-edit' : 'newsletter-add',
     changes: [{ field: 'file', from: existing ? 'Earlier copy' : '', to: file.name.slice(0, 120) }],

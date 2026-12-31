@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import {
-  getDirectory, setDirectory, diffRecords, logChanges,
+  getDirectory, members, diffRecords, logChanges,
   emailsOf, findAllByEmail, changeOldSiteLoginEmail,
   type MemberRecord, type Contribution,
 } from '../../../../lib/membersStore';
@@ -74,10 +74,7 @@ export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }
     await changeOldSiteLoginEmail(oldEmail, email);
   }
 
-  if (!rec) {
-    rec = { id: `m-${crypto.randomUUID().slice(0, 8)}`, name, email };
-    directory.push(rec);
-  }
+  rec ??= { id: `m-${crypto.randomUUID().slice(0, 8)}`, name, email };
   const before: Partial<MemberRecord> = isNew ? {} : structuredClone(rec);
 
   for (const key of TEXT_FIELDS) {
@@ -114,7 +111,7 @@ export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }
   if (contributions.length) rec.contributions = contributions;
   else delete rec.contributions;
 
-  await setDirectory(directory);
+  await members.save(rec);
   await logChanges([{
     at: now, ...by, memberId: rec.id, memberName: rec.name,
     action: isNew ? 'add' : 'edit',

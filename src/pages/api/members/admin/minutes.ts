@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { getDocuments, setDocuments, diffRecords, logChanges, type DocumentRecord } from '../../../../lib/membersStore';
+import { documents, diffRecords, logChanges, type DocumentRecord } from '../../../../lib/membersStore';
 
 export const prerender = false;
 
@@ -13,16 +13,15 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
   const admin = locals.member!;
   const form = await request.formData();
   const id = String(form.get('id') ?? '');
-  const documents = await getDocuments();
-  const by = { at: new Date().toISOString(), byEmail: admin.email, byName: admin.name };
+    const by = { at: new Date().toISOString(), byEmail: admin.email, byName: admin.name };
   const toList = (msg: string) => redirect(`/members/admin/minutes?msg=${encodeURIComponent(msg)}`, 303);
 
-  const existing = id ? documents.find(d => d.id === id) : undefined;
+  const existing = id ? await documents.get(id) : null;
   if (id && !existing) return toList('Those minutes were not found.');
 
   if (form.get('op') === 'remove') {
     if (!existing) return toList('Those minutes were not found.');
-    await setDocuments(documents.filter(d => d !== existing));
+    await documents.remove(existing.id);
     await logChanges([{ ...by, memberId: existing.id, memberName: existing.title, action: 'minutes-remove', changes: [] }]);
     return toList(`Removed "${existing.title}".`);
   }
@@ -38,11 +37,10 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
 
   const record: DocumentRecord = existing ?? { id: `d-${crypto.randomUUID().slice(0, 8)}`, title: '', committee, text };
   const before: Partial<DocumentRecord> = existing ? structuredClone(existing) : {};
-  if (!existing) documents.push(record);
   const title = String(form.get('title') ?? '').trim().slice(0, 200);
   Object.assign(record, { committee, date, text, title: title || `${committee} minutes` });
 
-  await setDocuments(documents);
+  await documents.save(record);
   const changes = diffRecords(excerpt(before), excerpt(record), ['title', 'committee', 'date', 'text'])
     .map(c => (c.field === 'date' ? { ...c, field: 'meetingDate' } : c));
   if (before.text !== undefined && before.text !== text && !changes.some(c => c.field === 'text')) {

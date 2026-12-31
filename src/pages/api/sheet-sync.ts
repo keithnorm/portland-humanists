@@ -15,7 +15,7 @@ export const POST: APIRoute = async ({ url }) => {
   if (await sheetReady()) {
     const { checkedAt, error } = await getSheetState();
     if (Date.now() - (Date.parse(checkedAt ?? '') || 0) >= (error ? RETRY_GAP_MS : MIN_GAP_MS)) {
-      const result = await syncSheet();
+      const result = await syncSheet({ routine: true });
       if (!result.ok) console.log(`sheet sync: ${result.message}`);
     }
   }

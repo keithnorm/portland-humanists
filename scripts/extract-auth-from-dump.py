@@ -7,7 +7,7 @@ Usage:
 
 Writes .data/auth-bridge.json (gitignored): active accounts only, keyed for
 lookup by username or email. Prints only aggregate counts. In production
-this file is loaded into Netlify Blobs, never committed — the repo is public.
+this file is loaded into the database, never committed — the repo is public.
 """
 import json
 import re

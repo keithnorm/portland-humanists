@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { getVideos, setVideos, diffRecords, logChanges, type VideoRecord } from '../../../../lib/membersStore';
+import { videos, diffRecords, logChanges, type VideoRecord } from '../../../../lib/membersStore';
 
 export const prerender = false;
 
@@ -26,15 +26,14 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
   const form = await request.formData();
   const id = String(form.get('id') ?? '');
   const op = String(form.get('op') ?? 'save');
-  const videos = await getVideos();
+  const all = await videos.list();
   const now = new Date().toISOString();
   const by = { byEmail: admin.email, byName: admin.name };
 
   if (op === 'remove') {
-    const idx = videos.findIndex(v => v.id === id);
-    if (idx === -1) return redirect('/members/admin/videos?msg=' + encodeURIComponent('Video not found.'), 303);
-    const [gone] = videos.splice(idx, 1);
-    await setVideos(videos);
+    const gone = all.find(v => v.id === id);
+    if (!gone) return redirect('/members/admin/videos?msg=' + encodeURIComponent('Video not found.'), 303);
+    await videos.remove(gone.id);
     await logChanges([{ at: now, ...by, memberId: gone.id, memberName: gone.title, action: 'video-remove', changes: [] }]);
     return redirect('/members/admin/videos?msg=' + encodeURIComponent(`Removed "${gone.title}".`), 303);
   }
@@ -43,7 +42,7 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
   const back = (msg: string) =>
     redirect(`/members/admin/video?${isNew ? '' : `id=${encodeURIComponent(id)}&`}msg=${encodeURIComponent(msg)}`, 303);
 
-  let rec = isNew ? undefined : videos.find(v => v.id === id);
+  let rec = isNew ? undefined : all.find(v => v.id === id);
   if (!isNew && !rec) return back('Video not found.');
 
   const title = String(form.get('title') ?? '').trim().slice(0, 200);
@@ -55,7 +54,6 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
 
   if (!rec) {
     rec = { id: `v-${crypto.randomUUID().slice(0, 8)}`, title, uploadDate: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date()), addedBy: admin.name };
-    videos.push(rec);
   }
   const before: Partial<VideoRecord> = isNew ? {} : structuredClone(rec);
 
@@ -69,7 +67,7 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
     else delete rec[key];
   }
 
-  await setVideos(videos);
+  await videos.save(rec);
   await logChanges([{
     at: now, ...by, memberId: rec.id, memberName: rec.title,
     action: isNew ? 'video-add' : 'video-edit',

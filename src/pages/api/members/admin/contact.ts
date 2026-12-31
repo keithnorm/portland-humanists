@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { getDirectory, setDirectory, diffRecords, logChanges } from '../../../../lib/membersStore';
+import { getDirectory, members, diffRecords, logChanges } from '../../../../lib/membersStore';
 
 export const prerender = false;
 
@@ -19,7 +19,7 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
   const before = structuredClone(member);
   if (role) member.interests = role;
   else delete member.interests;
-  await setDirectory(directory);
+  await members.save(member);
   await logChanges([{
     at: new Date().toISOString(), byEmail: admin.email, byName: admin.name,
     memberId: member.id, memberName: member.name, action: 'edit', changes: diffRecords(before, member, ['interests']),

@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
-import { updateDirectory, diffRecords, logChanges, type ChangeLogEntry, type MemberRecord } from '../../../../lib/membersStore';
+import { members, getDirectory, diffRecords, logChanges, type ChangeLogEntry, type MemberRecord } from '../../../../lib/membersStore';
 import { compare, applySheet, decision, SHEET_FIELDS } from '../../../../lib/sheetMembers';
-import { getSheetState, getDecisions, setDecisions, sheetReady, syncSheet } from '../../../../lib/sheetSync';
+import { getSheetState, getDecisions, addDecisions, clearDecisions, sheetReady, syncSheet } from '../../../../lib/sheetSync';
 import { memberLogin } from '../../../../lib/memberLogins';
 import { removeMember } from '../../../../lib/removeMember';
 import { SESSION_COOKIE } from '../../../../lib/identity';
@@ -23,10 +23,10 @@ export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }
 
   if (op === 'check' || op === 'force') {
     if (!(await sheetReady())) return back("The spreadsheet isn't connected yet.");
-    return back((await syncSheet(op === 'force')).message);
+    return back((await syncSheet({ force: op === 'force' })).message);
   }
   if (op === 'reset') {
-    await setDecisions(new Set());
+    await clearDecisions();
     return back('Showing everyone again, including people you had set aside.');
   }
   if (!picked.size) return back('Nothing was changed. Tick the people you mean first.');
@@ -38,7 +38,7 @@ export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }
   const pairId = (m: MemberRecord, key: string) => `${m.id}:${key}`;
 
   if (op === 'same') {
-    const saved = await updateDirectory(directory => {
+    await members.update(directory => {
       entries = compare(directory, people, decided).unsure.filter(u => picked.has(pairId(u.member, u.person.key))).map(({ member, person }) => {
         const before = structuredClone(member);
         applySheet(member, person);
@@ -46,14 +46,13 @@ export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }
       });
       return entries.length > 0;
     });
-    if (!saved) return back('Someone else was changing the member list. Please try again.');
     await logChanges(entries);
     return back(`Matched ${count(entries.length, 'person', 'people')}.`);
   }
 
   if (op === 'add') {
     const added: MemberRecord[] = [];
-    const saved = await updateDirectory(directory => {
+    await members.update(directory => {
       added.length = 0;
       entries = [];
       for (const p of compare(directory, people, decided).adds.filter(x => picked.has(x.key))) {
@@ -66,7 +65,6 @@ export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }
       directory.push(...added);
       return added.length > 0;
     });
-    if (!saved) return back('Someone else was changing the member list. Please try again.');
     await logChanges(entries);
     let msg = `Added ${count(added.length, 'member')}.`;
     if (form.get('invite') !== null) {
@@ -85,9 +83,7 @@ export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }
 
   if (op === 'remove') {
     // Only people the page would really list as missing.
-    let missing: MemberRecord[] = [];
-    await updateDirectory(directory => { missing = compare(directory, people, decided).missing; return false; });
-    const targets = missing.filter(m => picked.has(m.id));
+    const targets = compare(await getDirectory(), people, decided).missing.filter(m => picked.has(m.id));
     let removed = 0;
     const problems: string[] = [];
     for (const m of targets) {
@@ -100,13 +96,11 @@ export const POST: APIRoute = async ({ request, locals, redirect, cookies, url }
   }
 
   // Set people aside: nothing changes, and they stop being listed.
-  await updateDirectory(directory => {
-    const c = compare(directory, people, decided);
-    if (op === 'different') c.unsure.filter(u => picked.has(pairId(u.member, u.person.key))).forEach(u => decided.add(decision.different(u.member, u.person)));
-    if (op === 'skip') c.adds.filter(p => picked.has(p.key)).forEach(p => decided.add(decision.skip(p)));
-    if (op === 'keep') c.missing.filter(m => picked.has(m.id)).forEach(m => decided.add(decision.keep(m)));
-    return false;
-  });
-  await setDecisions(decided);
+  const c = compare(await getDirectory(), people, decided);
+  await addDecisions(
+    op === 'different' ? c.unsure.filter(u => picked.has(pairId(u.member, u.person.key))).map(u => decision.different(u.member, u.person))
+    : op === 'skip' ? c.adds.filter(p => picked.has(p.key)).map(p => decision.skip(p))
+    : op === 'keep' ? c.missing.filter(m => picked.has(m.id)).map(m => decision.keep(m))
+    : []);
   return back('Done. No member records were changed.');
 };

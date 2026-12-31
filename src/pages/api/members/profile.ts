@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import {
-  getDirectory, setDirectory, findAllByEmail, diffRecords, logChanges, savePhoto, deletePhoto,
+  getDirectory, members, findAllByEmail, diffRecords, logChanges, savePhoto, deletePhoto,
   type MemberRecord,
 } from '../../../lib/membersStore';
 import { HIDEABLE, label } from '../../../lib/memberFields';
@@ -32,7 +32,6 @@ export const POST: APIRoute = async ({ request, locals, redirect, url }) => {
     redirect(`/members/profile?${mine.length > 1 ? `id=${encodeURIComponent(me!.id)}&` : ''}msg=${encodeURIComponent(msg)}`, 303);
   if (!me) {
     me = { id: `u-${member.id}`, name: member.name, email: member.email };
-    directory.push(me);
   }
   const before = structuredClone(me);
 
@@ -62,7 +61,7 @@ export const POST: APIRoute = async ({ request, locals, redirect, url }) => {
     me.hasPhoto = true;
   }
 
-  await setDirectory(directory);
+  await members.save(me);
   await logChanges([{
     at: new Date().toISOString(),
     byEmail: member.email,
